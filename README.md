@@ -1,0 +1,54 @@
+# DDC Annual Review 2026
+
+A static web page (no server of its own) that stores answers in Supabase. Everything runs on the free tiers of GitHub Pages and Supabase.
+
+## Files
+- `index.html`, `styles.css`, `app.js`: the page.
+- `questions.js`: every question, option list and rule. Edit wording and lists here only.
+- `config.js`: the Supabase address and publishable key. The key is meant to be public; access is enforced by database rules.
+- `supabase/schema.sql`: the database setup (already applied).
+
+## One-time setup (about 20 minutes)
+
+### 1. Google sign-in (free)
+1. Go to Google Cloud Console and create a project (name it "DDC Annual Review").
+2. APIs and Services, then OAuth consent screen: choose External, fill in the app name and your email. Publish the app (basic sign-in needs no Google review).
+3. Credentials, then Create credentials, then OAuth client ID, type Web application. Under Authorized redirect URIs add:
+   `https://qvyjrnbacqhyinfdjehm.supabase.co/auth/v1/callback`
+4. Copy the Client ID and Client secret.
+5. In Supabase, open project "DDC Annual Review", then Authentication, then Sign In / Providers, then Google. Turn it on and paste both values.
+
+### 2. GitHub Pages (free)
+1. Create a **public** repository named `ddc-annual-review` (GitHub Free only serves Pages from public repositories).
+2. Upload all files in this folder.
+3. Settings, then Pages: deploy from branch `main`, folder `/ (root)`.
+4. Your page will be at `https://<your-github-username>.github.io/ddc-annual-review/`.
+
+### 3. Tell Supabase the page address
+Authentication, then URL Configuration. Set Site URL to the page address above and add the same address under Redirect URLs.
+
+### 4. Allow the team
+In the Supabase SQL Editor (emails in lowercase):
+
+```sql
+insert into public.allowed_users (email, full_name, is_admin) values
+  ('your.email@gmail.com', 'Hasina', true),
+  ('colleague@gmail.com', 'Colleague Name', false);
+```
+
+Only these Google accounts can fill in the review. Each person can read and edit only their own answers until they submit. Admin accounts can read everyone's answers.
+
+## Reading the answers
+Answers are one row per person in `public.responses`: `status` (draft or submitted), `answers` (JSON), `submitted_at`. Claude can read this table through the Supabase connector to build the analysis, or export it to CSV from the Supabase dashboard.
+
+## Free-tier notes
+- Supabase pauses a free project after about a week without activity. During the review it stays active; after it ends, export the answers.
+- Free projects have no automatic backups: export the answers to CSV or Sheets when the review closes.
+- Limits are far above this use (500 MB database, 50,000 monthly users).
+- The repository is public, so the questionnaire wording and the publishable key are visible. No answers or email addresses are stored in the repository.
+
+## Who can submit, and the team list
+
+- The submit rules live in `RULES` in `questions.js`: name, roles, Q1 and Q2 answered; at least 19 questions answered in total; at least 2 on pages 2, 3, 4 and 6; at least 1 on the well-being page. Change the numbers there.
+- The review page lists the questions still open and refreshes every time it is opened.
+- The allowlist in Supabase (`public.allowed_users`) holds the 21 team members found in Slack, with Hasina as admin. Add or remove people with SQL like the example above.

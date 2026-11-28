@@ -1,10 +1,10 @@
 // All questionnaire content lives here. Edit lists and wording in this file only.
-// Types: stars, scale, radio, checks, rank, grid, level, skilllevels, refs, short, long, pair
+// Types: stars, scale, radio, checks, rank, grid, level, skillplan, teach, refs, short, long, pair
 // "optional: true" marks questions that were optional in the draft (text questions only).
 // Text questions that are not marked optional show "Recommended" to respondents.
 
 export const SECTIONS = [
-  { id: "about", title: "About you", intro: "Please confirm your name and tell us which roles you play at DDC." },
+  { id: "about", title: "About you", intro: "Please confirm your name." },
   { id: "year", title: "Your year at DDC" },
   { id: "work", title: "How we work" },
   { id: "skills", title: "Your skills and growth" },
@@ -15,6 +15,9 @@ export const SECTIONS = [
   },
   { id: "ahead", title: "Looking ahead to 2027" },
 ];
+
+// Who can read the answers (shown on the first page). Keep in step with the access levels in the database.
+export const ACCESS_NOTE = "Who can read your answers: the administrators (Hasina, Colby and Jack) can read all answers. The managers (Luis and Natalia) can read the answers of the rest of the team, but not those of the administrators or of the other manager.";
 
 const SPECIFY = (label) => ({ label, specify: true });
 const byName = (a, b) => a.localeCompare(b, "en", { sensitivity: "base", numeric: true });
@@ -53,35 +56,14 @@ const S = {
   rnd: "Research and development (AI and new tools)", marketing: "Marketing and brand", admin: "Admin and finance",
   english: "English", aiProd: "AI for productivity",
 };
-// Skills everybody rates in the skill-level question, whatever their roles.
-export const ALWAYS_SKILLS = [S.english, S.aiProd];
-
 const WRAP = "Wrap book (accountability and traceability)";
+// Shown with every wrap book item, so that everybody sees it is a 2027 requirement.
+export const WRAP_NOTE = {
+  title: "Wrap book: a 2027 requirement",
+  text: "From 2027, a wrap book becomes a main deliverable of every project. It means keeping track of the project from pre-production to final delivery: a master list of crew and participants, freelancer contracts, invoices, W-9 / W-8BEN tax forms, expense records and more. We plan to build an app that centralizes this and guides the team through it. For now, we simply want everybody to be aware of it. We will explain more in the individual interviews.",
+};
 const wrapKey = (phase) => `${WRAP} [${phase}]`;
-const wrapRole = (phase) => ({ label: WRAP, key: wrapKey(phase), skills: [wrapKey(phase)] });
-const wrapSkill = (phase) => ({ label: WRAP, key: wrapKey(phase) });
-// A role and the skills it involves (used to build the skill-level list from the roles chosen on page 1).
-const R = (label, ...skills) => ({ label, skills });
-
-export const ROLES = [
-  { group: "Contract management", items: [R("Client negotiations", S.negotiation), R("Technical proposal preparation", S.techProposal), R("Financial proposal preparation", S.budget)] },
-  { group: "Project management", items: [
-    R("Executive Producer (client relationship)", S.clientRel), R("Line Producer (project and team coordination)", S.coord),
-    R("Creative Director (creative content and writing)", S.creativeDir, S.writing), wrapRole("Project management")] },
-  { group: "Pre-production", items: [R("Pre-production coordination (planning, logistics, permits, freelancer hiring)", S.planning, S.hiring), wrapRole("Pre-production")] },
-  { group: "Field production", items: [R("Field Producer", S.interview), R("Videographer", S.camera, S.sound), R("Photographer", S.photo), wrapRole("Field production")] },
-  { group: "Post-production", items: [
-    R("Post-Production Supervisor", S.supervision),
-    R("Assistant Editor (ingest, media management, library setup, backup and archiving)", S.media),
-    R("Lead Editor", S.aroll, S.edit), R("Graphic Designer", S.graphics), R("Sound Mixer", S.mix), R("Colorist", S.color),
-    R("AI content generation/editing", S.aiContent), R("External content licensing", S.licensing),
-    R("Production Assistance (transcription, translation, subtitling…)", S.assist), wrapRole("Post-production")] },
-  { group: "Delivery", items: [R("Files and deliverables", S.files), R("Wrapbook", S.wrapbook), R("Project archiving", S.archiving)] },
-  { group: "Company or unit-wide roles", items: [
-    R("Unit management", S.unit), R("System management (post-production workflow and storage)", S.system), R("Production gear management", S.gear),
-    R("Research and development (AI and other experimentation)", S.rnd), R("Marketing and brand", S.marketing), R("Admin and finance", S.admin),
-    SPECIFY("Other (please specify)")] },
-];
+const wrapSkill = (phase) => ({ label: WRAP, key: wrapKey(phase), wrap: true });
 
 export const SKILLS = [
   { group: "Project management", items: [S.creativeDir, S.clientRel, S.coord, S.writing, wrapSkill("Project management")] },
@@ -89,10 +71,22 @@ export const SKILLS = [
   { group: "Pre-production", items: [S.planning, S.hiring, wrapSkill("Pre-production")] },
   { group: "Field production", items: [S.camera, S.sound, S.interview, S.photo, wrapSkill("Field production")] },
   { group: "Post-production", items: [S.supervision, S.media, S.aroll, S.edit, S.mix, S.color, S.graphics, S.aiContent, S.licensing, S.assist, wrapSkill("Post-production")] },
-  { group: "Delivery", items: [S.files, S.wrapbook, S.archiving] },
+  { group: "Delivery", items: [S.files, { label: S.wrapbook, wrap: true }, S.archiving] },
   { group: "Company or unit-wide", items: [S.unit, S.system, S.gear, S.rnd, S.marketing, S.admin] },
   { group: "Other", items: [S.english, S.aiProd, SPECIFY("Other (please specify)")] },
 ];
+
+// Skill levels: a slider runs from 0 to 5 and may sit between two levels.
+export const SKILL_LEVELS = [
+  { name: "No experience", desc: "I have not done this yet." },
+  { name: "Basic", desc: "I can do simple tasks, with some guidance." },
+  { name: "Confident", desc: "I work on my own on standard tasks." },
+  { name: "Advanced", desc: "I handle complex cases and colleagues come to me for help." },
+  { name: "Expert", desc: "One of the strongest at DDC; I solve unusual problems." },
+  { name: "Master", desc: "A reference even beyond DDC; I push this skill forward." },
+];
+// From this level up (in 2026) a skill appears in the "could teach" question.
+export const CONFIDENT = 2;
 
 const PROJECT_TYPES = [
   "Social media shorts", "Short-form documentaries and docuseries", "Long-form documentaries and docuseries",
@@ -104,7 +98,7 @@ const PROJECT_TYPES = [
 const ROW = (label, hint) => ({ label, hint });
 const WORKFLOW_ROWS = [
   ROW("Contract management and proposals", "How good DDC is at winning contracts: negotiation, technical and financial proposals."),
-  ROW("Our portfolio of projects", "How strong and attractive our past work looks to new clients."),
+  ROW("Our portfolio of projects", "How strong and satisfying are our videos, from your perspective."),
   ROW("Project management", "How well we plan, assign and run projects, including assignments and deadlines."),
   ROW("Creative process", "How we develop ideas, stories and creative direction."),
   ROW("Internal communication", "How well information flows inside DDC: between units, teams and countries."),
@@ -118,7 +112,7 @@ const WORKFLOW_ROWS = [
   ROW("Finishing (color, sound mix)", "Quality of the color grading and the sound mix."),
   ROW("Client relationship and satisfaction", "How well we handle clients, feedback and review rounds, and how satisfied they are."),
   ROW("Delivery", "Files, formats and deadlines when we hand over to the client."),
-  ROW("Wrap book (accountability and traceability)", "How well each project is documented and traceable once it ends."),
+  ROW("Wrap book (accountability and traceability)", "A main deliverable of every project from 2027, with traceability from pre-production to delivery (crew list, contracts, invoices, tax forms, expenses). How well is this documented and traceable today?"),
   ROW("Marketing and brand identity", "How well DDC presents itself: website, social media, showreels."),
   ROW("Admin and payments", "Contracts, invoices, payments and paperwork."),
   { label: "Other (please specify)", specify: true, optional: true },
@@ -127,14 +121,13 @@ const WORKFLOW_ROWS = [
 // Who may submit: the "must" questions answered, at least minAnswered questions answered in total,
 // and at least perSection[section] answered on each page listed (the first and the review page are not listed).
 export const RULES = {
-  minAnswered: 19,
+  minAnswered: 20,
   perSection: { year: 2, work: 2, skills: 2, well: 1, ahead: 2 },
 };
 
 export const QUESTIONS = [
   // ---- About you (not numbered)
   { id: "name", must: true, section: "about", type: "short", unnumbered: true, text: "Your name", placeholder: "First and last name" },
-  { id: "roles", must: true, section: "about", type: "checks", unnumbered: true, text: "Your role(s) at DDC (choose all that apply)", options: ROLES },
 
   // ---- Your year at DDC
   { id: "q1", must: true, section: "year", type: "stars", text: "Overall, how would you rate your year at DDC?" },
@@ -171,14 +164,16 @@ export const QUESTIONS = [
 
   // ---- Skills and growth
   {
-    id: "q11", section: "skills", type: "skilllevels", options: SKILLS,
-    text: "How would you rate your current level in each skill?",
-    hint: "Tap the level that fits you for each skill. The list follows the roles you chose on the first page.",
-    levelNames: ["Beginner", "Basic", "Confident", "Advanced", "Expert"],
+    id: "q11", section: "skills", type: "skillplan", options: SKILLS,
+    text: "Which skills do you have or want to develop, and at what level?",
+    hint: "Expand the sections. Tick the skills that apply to you: the ones you use now, and the new ones you want to develop in 2027. For each skill, set your level in 2026 and the level you aim for in 2027. Feel free to comment on your answers (optional).",
     follow: { id: "q11_example", type: "short", text: "Which skill did you develop the most this year? Give one example." },
   },
-  { id: "q12", section: "skills", type: "rank", n: 5, text: "Which skills do you most want to improve in 2027?", hint: "Choose 5, the skill you most want to improve first.", options: SKILLS },
-  { id: "q13", section: "skills", type: "rank", n: 5, min: 1, text: "Which skills could you teach your colleagues?", hint: "Choose up to 5, the skill you could teach best first.", options: SKILLS, none: "None for now" },
+  {
+    id: "q13", section: "skills", type: "teach", source: "q11", none: "None for now",
+    text: "Which of these skills would you be comfortable teaching or coaching your colleagues in?",
+    hint: "These are the skills you rated Confident or above for 2026. Tick all that apply.",
+  },
   { id: "q14", section: "skills", type: "long", optional: true, text: "Do you want to comment on your choices?" },
   {
     id: "ai_self", section: "skills", type: "level", bar: true, text: "How would you rate your own AI literacy?",

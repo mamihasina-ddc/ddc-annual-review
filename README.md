@@ -31,12 +31,13 @@ Authentication, then URL Configuration. Set Site URL to the page address above a
 In the Supabase SQL Editor (emails in lowercase):
 
 ```sql
-insert into public.allowed_users (email, full_name, is_admin) values
-  ('your.email@gmail.com', 'Hasina', true),
-  ('colleague@gmail.com', 'Colleague Name', false);
+insert into public.allowed_users (email, full_name, role) values
+  ('your.email@gmail.com', 'Hasina', 'admin'),
+  ('colleague@gmail.com', 'Colleague Name', 'member');
+-- role is 'member' (default), 'manager' or 'admin'
 ```
 
-Only these Google accounts can fill in the review. Each person can read and edit only their own answers until they submit. Admin accounts can read everyone's answers.
+Only these Google accounts can fill in the review. Each person can read and edit only their own answers until they submit. Administrators can read everyone's answers. Managers can read the answers of members only (not of administrators or other managers). They open them from the "Team answers" link at the top of the page. To change someone's level: `update public.allowed_users set role = 'manager' where email = '...';`
 
 ## Reading the answers
 Answers are one row per person in `public.responses`: `status` (draft or submitted), `answers` (JSON), `submitted_at`. Claude can read this table through the Supabase connector to build the analysis, or export it to CSV from the Supabase dashboard.
@@ -49,6 +50,6 @@ Answers are one row per person in `public.responses`: `status` (draft or submitt
 
 ## Who can submit, and the team list
 
-- The submit rules live in `RULES` in `questions.js`: name, roles, Q1 and Q2 answered; at least 19 questions answered in total; at least 2 on pages 2, 3, 4 and 6; at least 1 on the well-being page. Change the numbers there.
+- The submit rules live in `RULES` in `questions.js`: name, Q1 and Q2 answered; at least 20 questions answered in total; at least 2 on pages 2, 3, 4 and 6; at least 1 on the well-being page. Change the numbers there.
 - The review page lists the questions still open and refreshes every time it is opened.
-- The allowlist in Supabase (`public.allowed_users`) holds the 21 team members found in Slack, with Hasina as admin. Add or remove people with SQL like the example above.
+- The allowlist in Supabase (`public.allowed_users`) holds the team (3 administrators, 2 managers, the rest members). Add or remove people with SQL like the example above.

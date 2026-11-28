@@ -1,12 +1,12 @@
 import { createClient } from "https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2/+esm";
 import { SUPABASE_URL, SUPABASE_KEY } from "./config.js";
-import { SECTIONS, QUESTIONS, ROLES, ALWAYS_SKILLS, RULES } from "./questions.js";
+import { SECTIONS, QUESTIONS, RULES, SKILL_LEVELS, CONFIDENT, WRAP_NOTE, ACCESS_NOTE } from "./questions.js";
 
 const sb = createClient(SUPABASE_URL, SUPABASE_KEY, {
   auth: { persistSession: true, autoRefreshToken: true, detectSessionInUrl: true },
 });
 const app = document.getElementById("app");
-const state = { user: null, answers: {}, step: 0, submitted: false, submittedAt: null, open: {}, bootedFor: null };
+const state = { role: null, view: "form", user: null, answers: {}, step: 0, submitted: false, submittedAt: null, open: {}, bootedFor: null };
 let saveTimer = null;
 let retryTimer = null;
 
@@ -34,14 +34,6 @@ const groups = (opts) =>
     : [{ group: null, items: opts.map(norm) }];
 const allItems = (opts) => groups(opts).flatMap((g) => g.items);
 const findItem = (q, key) => allItems(q.options).find((i) => i.key === key);
-const ROLE_SKILLS = new Map(allItems(ROLES).map((r) => [r.key, r.skills || []]));
-// Skills shown (and required) in the skill-level question: those linked to the chosen roles, plus the ones everybody rates.
-function neededSkills() {
-  const set = new Set(ALWAYS_SKILLS);
-  for (const k of (A("roles") && A("roles").v) || []) (ROLE_SKILLS.get(k) || []).forEach((x) => set.add(x));
-  return set;
-}
-
 let n = 0;
 for (const q of QUESTIONS) if (!q.unnumbered) q.num = ++n;
 const TOTAL_NUMBERED = n;
@@ -93,10 +85,6 @@ function isAnswered(q) {
         const x = a && a.rows && a.rows[row.label];
         return !!x && Number.isInteger(x.r) && x.r >= 1 && x.r <= 5;
       });
-    case "skilllevels": {
-      const lv = (a && a.levels) || {};
-      return [...neededSkills()].every((k) => Number.isInteger(lv[k]) && lv[k] >= 1 && lv[k] <= 5);
-    }
     default:
       return true;
   }
@@ -109,7 +97,8 @@ function hasAnswer(q) {
     case "pair": return q.parts.some((p) => (A(p.id) || "").trim());
     case "refs": return !!a && a.some((r) => (r.u || "").trim() || (r.n || "").trim());
     case "grid": return !!a && Object.values(a.rows || {}).some((x) => x.r);
-    case "skilllevels": return !!a && Object.keys(a.levels || {}).length > 0;
+    case "skillplan": return !!a && Object.keys(a.skills || {}).length > 0;
+    case "teach": return !!a && !!a.v && a.v.length > 0;
     case "checks": case "rank": return !!a && !!a.v && a.v.length > 0;
     case "radio": return !!a && !!a.v;
     default: return a != null;
@@ -181,6 +170,7 @@ async function boot(session) {
     return showMessage("This account is not on the list", `You are signed in as ${session.user.email}. Only the DDC core team can fill in this review. If you think this is a mistake, tell Hasina which Google account you want to use.`,
       [h("button", { class: "btn primary", onclick: signOut }, "Sign out and use another account")]);
   }
+  try { const { data: role } = await sb.rpc("my_role"); state.role = role || "member"; } catch (e) { state.role = "member"; }
   const { data: row, error } = await sb.from("responses").select("*").eq("user_id", session.user.id).maybeSingle();
   if (error) {
     return showMessage("We could not load your answers", error.message, [h("button", { class: "btn", onclick: () => location.reload() }, "Reload")]);
@@ -233,10 +223,15 @@ function serialize(final = false) {
     }
   }
   if (final) {
+    const d = {};
     const q = QUESTIONS.find((x) => x.id === "q15");
     const v = (out.q15 && out.q15.v) || [];
     const lv = v.map((k) => (k === q.none ? q.noneLevel : (findItem(q, k) || {}).level || 0));
-    if (lv.length) out._derived = { ai_usage_level: Math.max(...lv) };
+    if (lv.length) d.ai_usage_level = Math.max(...lv);
+    const sk = (out.q11 && out.q11.skills) || {};
+    const gap = Object.fromEntries(Object.entries(sk).map(([k, x]) => [k, Math.round((x.t - x.c) * 100) / 100]));
+    if (Object.keys(gap).length) d.skill_growth_2027 = gap;
+    if (Object.keys(d).length) out._derived = d;
   }
   return out;
 }
@@ -259,6 +254,7 @@ document.addEventListener("visibilitychange", () => {
 
 // ---------- layout
 function render() {
+  if (state.view !== "form") return renderTeam();
   if (state.submitted) return renderDone();
   const isReview = state.step >= SECTIONS.length;
   const steps = h("ol", { class: "steps" },
@@ -269,7 +265,7 @@ function render() {
     h("header", { class: "top" },
       h("div", { class: "top-in" },
         brandBlock(),
-        h("div", { class: "who" }, h("span", { class: "email" }, state.user.email), h("button", { class: "linkbtn", onclick: signOut }, "Sign out"))),
+        h("div", { class: "who" }, h("span", { class: "email" }, state.user.email), teamLink(), h("button", { class: "linkbtn", onclick: signOut }, "Sign out"))),
       h("div", { class: "bar" }, h("div", { id: "barfill", class: "barfill" })),
       h("div", { class: "top-in sub" }, h("span", { id: "progtext", class: "muted" }), h("span", { id: "savestate", class: "savestate" }))),
     h("main", { class: "wrap" }, steps, isReview ? reviewNode(false) : sectionNode(SECTIONS[state.step]), navNode(isReview)));
@@ -301,6 +297,7 @@ function sectionNode(s) {
     h("h1", {}, s.title),
     s.id === "about" ? h("p", { class: "lead" }, `Today is ${new Date().toLocaleDateString("en-GB", { day: "numeric", month: "long", year: "numeric" })}. Your answers save automatically.`) : null,
     s.id === "about" ? h("p", { class: "tip only-small" }, "For the best experience, please fill in this review on a computer.") : null,
+    s.id === "about" ? h("p", { class: "fine" }, ACCESS_NOTE) : null,
     s.intro ? h("p", { class: "lead" }, s.intro) : null,
     QUESTIONS.filter((q) => q.section === s.id).map(questionNode));
 }
@@ -341,7 +338,8 @@ function questionNode(q) {
     case "rank": box.append(rankNode(q)); break;
     case "grid": box.append(gridNode(q)); break;
     case "level": box.append(q.bar ? levelBarNode(q) : levelNode(q)); break;
-    case "skilllevels": box.append(skillLevelsNode(q)); break;
+    case "skillplan": box.append(skillPlanNode(q)); break;
+    case "teach": box.append(teachNode(q)); break;
     case "refs": box.append(refsNode(q)); break;
     case "short": box.append(textInput(q.id, { placeholder: q.placeholder || "", label: q.text })); break;
     case "long": box.append(textInput(q.id, { long: true, label: q.text })); break;
@@ -510,47 +508,196 @@ function levelBarNode(q) {
       h("span", { class: "lvtrack" }), h("span", { class: "lvname" }, levelName(t)))));
 }
 
-// Skill levels: tap 1 to 5 next to each skill, grouped in sections that start open.
-function skillLevelsNode(q) {
-  const need = neededSkills();
-  const showAll = !!state.open[q.id + "|all"];
-  const names = q.levelNames;
-  const cur = () => A(q.id) || { levels: {}, spec: {} };
-  const setLevel = (key, val) => {
-    const c = cur();
-    const levels = { ...(c.levels || {}) };
-    if (val == null) delete levels[key]; else levels[key] = val;
-    setA(q.id, Object.keys(levels).length || Object.keys(c.spec || {}).length ? { levels, spec: c.spec || {} } : undefined);
+// ---------- skills: current level (2026), target level (2027), and who could teach
+const LEVEL_NAMES = SKILL_LEVELS.map((l) => l.name);
+// Words for a position on the 0 to 5 scale, e.g. 1.7 gives "Almost confident".
+function levelLabel(v) {
+  const last = LEVEL_NAMES.length - 1;
+  const low = (i) => LEVEL_NAMES[i].toLowerCase();
+  const b = Math.min(Math.floor(v + 1e-9), last);
+  const f = v - b;
+  let out;
+  if (b >= last || f < 0.15) out = LEVEL_NAMES[b];
+  else if (f < 0.4) out = b === 0 ? "Very little experience" : `A little beyond ${low(b)}`;
+  else if (f < 0.6) out = `Between ${low(b)} and ${low(b + 1)}`;
+  else if (f < 0.85) out = `Almost ${low(b + 1)}`;
+  else out = LEVEL_NAMES[b + 1];
+  return out;
+}
+const SKILL_Q = () => QUESTIONS.find((x) => x.type === "skillplan");
+const planOf = () => (A(SKILL_Q().id) || {}).skills || {};
+const specOf = () => (A(SKILL_Q().id) || {}).spec || {};
+// Name shown for a skill key. "Other" skills use what the person typed; the wrap book exists once per phase.
+function skillName(key) {
+  const it = findItem(SKILL_Q(), key);
+  if (it && it.specify) return specOf()[key] || it.label;
+  const m = /^(.*) \[(.+)\]$/.exec(key);
+  return m ? `${m[1]} – ${m[2]}` : (it ? it.label : key);
+}
+const teachable = () => Object.entries(planOf()).filter(([, x]) => x.c >= CONFIDENT - 0.15).map(([k]) => k);
+function pruneTeach() {
+  const t = QUESTIONS.find((x) => x.type === "teach");
+  const a = A(t.id);
+  if (!a) return;
+  const ok = new Set(teachable());
+  const v = a.v.filter((k) => k === t.none || ok.has(k));
+  if (v.length !== a.v.length) setA(t.id, v.length ? { v } : undefined);
+}
+function savePlan(q, skills, spec) {
+  setA(q.id, Object.keys(skills).length ? { skills, spec } : undefined);
+  pruneTeach();
+  const t = QUESTIONS.find((x) => x.type === "teach");
+  rerender(q); rerender(t);
+}
+
+const wrapCallout = () => h("div", { class: "callout" }, h("strong", {}, WRAP_NOTE.title), h("p", {}, WRAP_NOTE.text));
+
+// One slider from 0 to 5. It stays "unset" until the person touches it.
+function levelSlider(title, initial, onChange) {
+  let value = initial;
+  const label = h("span", { class: "lslabel" });
+  const input = h("input", { type: "range", min: 0, max: 5, step: 0.05, "aria-label": title });
+  const wrap = h("div", { class: "lsl" + (initial == null ? " unset" : "") });
+  const show = () => {
+    const v = value == null ? 2.5 : value;
+    input.value = v;
+    input.style.setProperty("--p", (v / 5) * 100 + "%");
+    label.textContent = value == null ? "Tap or drag the bar" : levelLabel(value);
   };
-  const levels = cur().levels || {};
-  const blocks = [];
-  for (const g of groups(q.options)) {
-    const items = g.items.filter((it) => showAll || need.has(it.key) || it.specify);
-    if (!items.length) continue;
-    const rateable = items.filter((it) => !it.specify);
-    const rated = rateable.filter((it) => Number.isInteger(levels[it.key])).length;
-    const rows = items.map((it) => {
-      const val = levels[it.key];
-      return h("div", { class: "srow" },
-        h("span", { class: "sname" }, it.label),
-        h("div", { class: "gbtns" }, [1, 2, 3, 4, 5].map((i) =>
-          h("button", { type: "button", class: "gbtn" + (val === i ? " on" : ""), title: names[i - 1], "aria-pressed": val === i ? "true" : "false",
-            "aria-label": `${it.label}: level ${i} of 5, ${names[i - 1]}`, onclick: () => { setLevel(it.key, val === i ? null : i); rerender(q); } }, i))),
-        it.specify ? h("div", { class: "gfull" }, specifyInput((cur().spec || {})[it.key], (t) => { const c = cur(); setA(q.id, { levels: c.levels || {}, spec: { ...(c.spec || {}), [it.key]: t } }); })) : null);
-    });
-    const gkey = `${q.id}|grp|${g.group}`;
-    const d = h("details", { class: "grp", open: state.open[gkey] ?? true },
-      h("summary", {}, h("span", { class: "gname" }, g.group),
-        h("span", { class: "gcount" + (rateable.length && rated === rateable.length ? " done" : "") }, rateable.length ? `${rated} of ${rateable.length} rated` : "")),
-      h("div", { class: "items sl" }, rows));
-    d.addEventListener("toggle", () => { state.open[gkey] = d.open; });
-    blocks.push(d);
+  const touch = () => {
+    value = Math.round(parseFloat(input.value) * 100) / 100;
+    wrap.classList.remove("unset");
+    show();
+    onChange(value);
+  };
+  input.addEventListener("input", touch);
+  input.addEventListener("pointerup", touch);
+  input.addEventListener("keydown", () => setTimeout(touch));
+  show();
+  wrap.append(
+    h("div", { class: "lshead" }, h("strong", {}, title), label),
+    input,
+    h("div", { class: "lsticks", "aria-hidden": "true" }, LEVEL_NAMES.map((n, i) =>
+      h("span", { style: `left:${i * 20}%`, class: i === 0 ? "first" : i === 5 ? "last" : "" }, n))));
+  return { node: wrap, get: () => value };
+}
+
+// The pop-up that asks for the two levels of one skill.
+function openSkillDialog(q, it) {
+  const plan = planOf();
+  const existing = plan[it.key];
+  const spec = { ...specOf() };
+  let name = spec[it.key] || "";
+  let cur = existing ? existing.c : null;
+  let tgt = existing ? existing.t : null;
+  const ok = h("button", { type: "button", class: "btn primary" }, "Validate");
+  const check = () => { ok.disabled = !(cur != null && tgt != null && (!it.specify || name.trim())); };
+  const sCur = levelSlider("Your level in 2026", cur, (v) => { cur = v; check(); });
+  const sTgt = levelSlider("The level you aim for in 2027", tgt, (v) => { tgt = v; check(); });
+  const prev = document.activeElement;
+  const close = () => { overlay.remove(); document.body.classList.remove("modal-open"); document.removeEventListener("keydown", onKey); if (prev && prev.focus) prev.focus(); };
+  const onKey = (e) => { if (e.key === "Escape") close(); };
+  const save = (skills, sp) => { close(); savePlan(q, skills, sp); };
+  ok.addEventListener("click", () => {
+    if (ok.disabled) return;
+    const skills = { ...planOf(), [it.key]: { ...(existing || {}), c: cur, t: tgt } };
+    if (it.specify) spec[it.key] = name.trim();
+    save(skills, spec);
+  });
+  const remove = () => {
+    const skills = { ...planOf() };
+    delete skills[it.key];
+    delete spec[it.key];
+    save(skills, spec);
+  };
+  const nameInput = it.specify ? h("label", { class: "dname" }, h("span", {}, "Name of the skill"),
+    (() => { const i = h("input", { class: "tx", type: "text", placeholder: "Please specify", oninput: (e) => { name = e.target.value; check(); } }); i.value = name; return i; })()) : null;
+  const overlay = h("div", { class: "overlay", role: "dialog", "aria-modal": "true", "aria-label": it.label },
+    h("div", { class: "modal" },
+      h("h2", {}, it.specify ? "Another skill" : skillName(it.key)),
+      nameInput,
+      it.wrap ? wrapCallout() : null,
+      h("p", { class: "hint0" }, "Move each bar to the level that fits. You can stop between two levels."),
+      sCur.node, sTgt.node,
+      h("details", { class: "lvhelp" }, h("summary", {}, "What do the levels mean?"),
+        h("ul", {}, SKILL_LEVELS.map((l) => h("li", {}, h("b", {}, l.name), ` – ${l.desc}`)))),
+      h("div", { class: "mactions" },
+        ok,
+        h("button", { type: "button", class: "btn", onclick: close }, "Cancel"),
+        h("button", { type: "button", class: "linkbtn", onclick: remove }, existing ? "Remove this skill" : "Not for me, untick this skill"))));
+  check();
+  document.body.append(overlay);
+  document.body.classList.add("modal-open");
+  document.addEventListener("keydown", onKey);
+  overlay.querySelector("input[type=range]").focus();
+}
+
+// Skills grouped in collapsed sections; tick a skill to set its two levels.
+function skillPlanNode(q) {
+  const plan = planOf();
+  const comment = (key, val) => {
+    const c = A(q.id) || { skills: {}, spec: {} };
+    const skills = { ...c.skills, [key]: { ...c.skills[key], note: val } };
+    if (!val) delete skills[key].note;
+    setA(q.id, { skills, spec: c.spec || {} });
+  };
+  const gs = groups(q.options);
+  const gkey = (g) => `${q.id}|grp|${g.group}`;
+  const setAll = (open) => { gs.forEach((g) => { state.open[gkey(g)] = open; }); rerender(q); };
+  const rows = (g) => g.items.map((it) => {
+    const x = plan[it.key];
+    const nkey = `${q.id}|note|${it.key}`;
+    const noteOpen = x && (state.open[nkey] || x.note);
+    return h("div", { class: "prow" + (x ? " on" : "") },
+      h("div", { class: "pline" },
+        h("button", { type: "button", class: "pick", "aria-pressed": x ? "true" : "false", onclick: () => openSkillDialog(q, it) },
+          h("span", { class: "box" }, x ? "✓" : ""),
+          h("span", { class: "sname" }, it.specify && x ? skillName(it.key) : it.label, it.wrap ? h("span", { class: "reqtag" }, "2027 requirement") : null)),
+        x ? h("span", { class: "recap" }, h("span", {}, "2026: ", h("b", {}, levelLabel(x.c).toLowerCase())), " · ", h("span", {}, "2027: ", h("b", {}, levelLabel(x.t).toLowerCase()))) : null,
+        x && !noteOpen ? h("button", { type: "button", class: "linkbtn small", onclick: () => { state.open[nkey] = true; rerender(q); } }, "Add comment (optional)") : null),
+      noteOpen ? h("input", { class: "tx note-in", type: "text", placeholder: "Comment (optional)", "aria-label": `Comment on ${it.label}`, value: x.note || "", oninput: (e) => comment(it.key, e.target.value) }) : null);
+  });
+  return h("div", { class: "opts" },
+    wrapCallout(),
+    h("div", { class: "grpctl" },
+      h("button", { type: "button", class: "linkbtn", onclick: () => setAll(true) }, "Expand all"), " · ",
+      h("button", { type: "button", class: "linkbtn", onclick: () => setAll(false) }, "Collapse all")),
+    gs.map((g) => {
+      const cnt = g.items.filter((it) => plan[it.key]).length;
+      const d = h("details", { class: "grp", open: state.open[gkey(g)] ?? false },
+        h("summary", {}, h("span", { class: "gname" }, g.group), cnt ? h("span", { class: "gcount" }, `${cnt} selected`) : null),
+        h("div", { class: "items sl" }, rows(g)));
+      d.addEventListener("toggle", () => { state.open[gkey(g)] = d.open; });
+      return d;
+    }));
+}
+
+// "Could teach" depends on the skills rated Confident or above in 2026 in the question before.
+function teachNode(q) {
+  const keys = teachable();
+  const a = A(q.id) || { v: [] };
+  const v = a.v || [];
+  const toggle = (key, on) => {
+    let next = v.filter((x) => x !== key);
+    if (on) next = key === q.none ? [key] : [...next.filter((x) => x !== q.none), key];
+    setA(q.id, next.length ? { v: next } : undefined);
+    rerender(q);
+  };
+  const opt = (key, label) => h("label", { class: "opt" + (v.includes(key) ? " on" : "") },
+    h("input", { type: "checkbox", checked: v.includes(key), onchange: (e) => toggle(key, e.target.checked) }), h("span", {}, label));
+  const below = Object.keys(planOf()).filter((k) => !keys.includes(k));
+  const belowNote = below.length ? h("p", { class: "fine" }, `Not listed because they are below Confident for 2026: ${below.map(skillName).join("; ")}.`) : null;
+  if (!keys.length) {
+    return h("div", {},
+      h("p", { class: "muted" }, below.length
+        ? `You have rated ${below.length} ${below.length === 1 ? "skill" : "skills"}, but none is at Confident or above for 2026 yet, so nothing is listed here. Change a 2026 level in the question above if it should be higher.`
+        : "Nothing to show yet. Rate your skills in the question above: the ones at Confident or above for 2026 will appear here."),
+      belowNote);
   }
   return h("div", { class: "opts" },
-    h("p", { class: "legend" }, names.map((n, i) => h("span", {}, h("b", {}, i + 1), " " + n))),
-    h("div", { class: "grpctl" },
-      h("button", { type: "button", class: "linkbtn", onclick: () => { state.open[q.id + "|all"] = !showAll; rerender(q); } }, showAll ? "Show only the skills linked to my roles" : "My skills are not all listed: show every skill")),
-    blocks);
+    h("div", { class: "items" }, keys.map((k) => opt(k, skillName(k)))),
+    h("div", { class: "items none" }, opt(q.none, q.none)),
+    belowNote);
 }
 
 // Examples of videos people like: any number of lines, each with a link and a short note.
@@ -603,7 +750,8 @@ function fmt(q) {
     case "stars": case "scale": return `${a} / 5`;
     case "level": return `${a}. ${levelName(q.levels[a - 1])}`;
     case "radio": return withSpec(a.v, a.spec);
-    case "skilllevels": return Object.entries(a.levels || {}).map(([k, n]) => withSpec(`${k}: ${n}/5`, (a.spec || {})[k])).join("\n") || null;
+    case "skillplan": return Object.entries(a.skills || {}).map(([k, x]) => `${skillName(k)}: 2026 ${levelLabel(x.c).toLowerCase()}, 2027 ${levelLabel(x.t).toLowerCase()}${x.note ? ` (“${x.note}”)` : ""}`).join("\n") || null;
+    case "teach": return (a.v || []).map(skillName).join("; ") || null;
     case "refs": return a.filter((r) => (r.u || "").trim() || (r.n || "").trim()).map((r) => [r.u, r.n].filter(Boolean).join(" – ")).join("\n") || null;
     case "checks": case "rank": return (a.v || []).map((v, i) => (q.type === "rank" && v !== q.none ? `${i + 1}. ` : "") + withSpec(v, (a.spec || {})[v])).join("; ");
     case "grid": return Object.entries(a.rows || {}).filter(([, x]) => x.r || x.c).map(([k, x]) => `${k}${x.spec ? " (" + x.spec + ")" : ""}: ${x.r ? x.r + "/5" : "no rating"}${x.c ? ` (“${x.c}”)` : ""}`).join("\n") || null;
@@ -611,7 +759,7 @@ function fmt(q) {
     default: return String(a);
   }
 }
-function reviewNode(readonly) {
+function reviewNode(readonly, title) {
   const st = status();
   const sec = (s) => {
     const qs = QUESTIONS.filter((q) => q.section === s.id);
@@ -661,7 +809,7 @@ function reviewNode(readonly) {
             h("p", {}, "We appreciate it. We would still love to hear more from you, so have a look at the questions that are still open below and answer the ones you like."))
         : h("div", { class: "note ok" }, h("strong", {}, `Thank you. You have answered all ${st.total} questions.`));
   return h("section", { class: "card" },
-    h("h1", {}, readonly ? "Your submitted answers" : "Review and submit"),
+    h("h1", {}, title || (readonly ? "Your submitted answers" : "Review and submit")),
     intro,
     readonly || !left ? null : h("div", {}, h("h2", { class: "sub" }, "Questions still open"), remaining()),
     h("h2", { class: "sub" }, "Your answers"),
@@ -690,10 +838,55 @@ async function submit() {
 }
 function renderDone() {
   app.replaceChildren(
-    h("header", { class: "top" }, h("div", { class: "top-in" }, brandBlock(), h("div", { class: "who" }, h("span", { class: "email" }, state.user.email), h("button", { class: "linkbtn", onclick: signOut }, "Sign out")))),
+    h("header", { class: "top" }, h("div", { class: "top-in" }, brandBlock(), h("div", { class: "who" }, h("span", { class: "email" }, state.user.email), teamLink(), h("button", { class: "linkbtn", onclick: signOut }, "Sign out")))),
     h("main", { class: "wrap" },
       h("section", { class: "card thanks" }, h("h1", {}, "Thank you"), h("p", { class: "lead" }, "Your review is submitted. We will use it to set goals for 2027 and to prepare our one-to-one conversation.")),
       reviewNode(true)));
+}
+
+
+// ---------- team answers (administrators and managers)
+const withAnswers = (answers, fn) => { const keep = state.answers; state.answers = answers || {}; try { return fn(); } finally { state.answers = keep; } };
+function teamLink() {
+  if (state.role !== "admin" && state.role !== "manager") return null;
+  return h("button", { class: "linkbtn", onclick: () => { state.view = "team"; state.detail = null; render(); } }, "Team answers");
+}
+async function renderTeam() {
+  const back = h("button", { class: "linkbtn", onclick: () => { state.view = "form"; state.detail = null; render(); } }, state.submitted ? "My submitted review" : "My questionnaire");
+  const main = h("main", { class: "wrap" });
+  app.replaceChildren(
+    h("header", { class: "top" }, h("div", { class: "top-in" }, brandBlock(),
+      h("div", { class: "who" }, h("span", { class: "email" }, state.user.email), back, h("button", { class: "linkbtn", onclick: signOut }, "Sign out")))),
+    main);
+  window.scrollTo({ top: 0 });
+  if (state.detail) {
+    const r = state.detail;
+    main.append(h("div", { class: "nav", style: "margin:0 0 .8rem" }, h("button", { class: "btn", onclick: () => { state.detail = null; render(); } }, "All answers")),
+      withAnswers(r.answers, () => reviewNode(true, `${(r.answers && r.answers.name) || r.email}`)));
+    return;
+  }
+  const card = h("section", { class: "card" },
+    h("h1", {}, "Team answers"),
+    h("p", { class: "lead" }, state.role === "admin" ? "You can read everyone's answers." : "You can read the answers of the team members. The answers of the administrators and of the other manager are not shown."),
+    h("p", { class: "muted", id: "tl" }, "Loading…"));
+  main.append(card);
+  const { data, error } = await sb.from("responses").select("user_id,email,status,answers,submitted_at,updated_at").order("updated_at", { ascending: false });
+  const box = card.querySelector("#tl");
+  if (error) { box.textContent = "Could not load the answers: " + error.message; box.className = "error"; return; }
+  const rows = (data || []).filter((r) => r.user_id !== state.user.id);
+  if (!rows.length) { box.textContent = "Nobody else has started yet."; return; }
+  const total = countedQs().length;
+  const fmtDate = (d) => (d ? new Date(d).toLocaleDateString("en-GB", { day: "numeric", month: "short" }) : "");
+  box.replaceWith(h("div", { class: "tbl" },
+    h("div", { class: "trow thead" }, h("span", {}, "Name"), h("span", {}, "Status"), h("span", {}, "Answered"), h("span", {}, "Last activity")),
+    rows.map((r) => {
+      const done = withAnswers(r.answers, () => countedQs().filter(hasAnswer).length);
+      return h("button", { type: "button", class: "trow", onclick: () => { state.detail = r; render(); } },
+        h("span", { class: "tname" }, (r.answers && r.answers.name) || r.email, h("small", {}, r.email)),
+        h("span", { class: "tstat " + r.status }, r.status === "submitted" ? "Submitted" : "In progress"),
+        h("span", {}, `${done} of ${total}`),
+        h("span", {}, fmtDate(r.status === "submitted" ? r.submitted_at : r.updated_at)));
+    })));
 }
 
 // ---------- start

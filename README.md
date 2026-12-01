@@ -80,3 +80,4 @@ Setup (once): paste `scripts/sheet-sync.gs` in Extensions > Apps Script, add the
 ## Notes on questions
 
 Administrators and managers see a "Add note" button under each question. Apply `supabase/migration_comments.sql` once. Respondents never see the notes (row-level security).
+Replies, editing, tagging and resolving need `supabase/migration_comments2.sql` as well (run after `migration_comments.sql`).

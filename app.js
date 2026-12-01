@@ -370,86 +370,100 @@ function specifyInput(value, onInput) {
 // ---------- notes on the questions (administrators and managers only)
 const canNote = () => state.role === "admin" || state.role === "manager";
 async function loadNotes() {
-  state.notes = {};
+  state.notes = {}; state.staff = [];
   if (!canNote()) return;
   try {
     const { data } = await sb.from("question_comments").select("*").order("created_at");
     (data || []).forEach((c) => { (state.notes[c.question_id] = state.notes[c.question_id] || []).push(c); });
   } catch (e) { /* table not created yet: no notes */ }
+  try { const { data } = await sb.rpc("staff_names"); state.staff = Array.isArray(data) ? data : []; } catch (e) { /* older database */ }
+}
+const firstName = (email, fallback) => {
+  const f = (state.staff || []).find((x) => x.email === String(email).toLowerCase());
+  if (f) return f.first;
+  const raw = String(fallback || email || "").split("@")[0].split(/[ ._]/)[0];
+  return raw.charAt(0).toUpperCase() + raw.slice(1);
+};
+const stamp = (t) => new Date(t).toLocaleString("en-GB", { day: "numeric", month: "short", year: "numeric", hour: "2-digit", minute: "2-digit" });
+function withMentions(text) {
+  const names = (state.staff || []).map((x) => x.first).filter(Boolean);
+  if (!names.length) return [text];
+  const re = new RegExp("(@(?:" + names.map((n) => n.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")).join("|") + ")\\b)", "g");
+  return text.split(re).map((part, i) => (i % 2 ? h("span", { class: "mention" }, part) : part));
 }
 function notesNode(q) {
   const all = () => (state.notes && state.notes[q.id]) || [];
-  const tops = () => all().filter((c) => !c.parent_id);
-  const replies = (id) => all().filter((c) => c.parent_id === id);
+  const roots = () => all().filter((c) => !c.parent_id);
   const wrap = h("div", { class: "qnotes" });
-  const isOpen = () => !!(state.notesOpen && state.notesOpen[q.id]);
-  const setOpen = (v) => { state.notesOpen = { ...(state.notesOpen || {}), [q.id]: v }; };
-  const when = (c) => new Date(c.created_at).toLocaleString("en-GB", { day: "numeric", month: "short", hour: "2-digit", minute: "2-digit" });
-  const myName = () => (state.answers && state.answers.name) || state.user.user_metadata?.full_name || "";
-  const draw = () => {
-    const total = tops().length, unresolved = tops().filter((c) => !c.resolved_at).length;
-    const label = !total ? "Add note" : unresolved ? `${unresolved} open note${unresolved > 1 ? "s" : ""}` : `${total} resolved`;
-    const btn = h("button", { type: "button", class: "notebtn" + (unresolved ? " has" : ""), "aria-expanded": isOpen() ? "true" : "false",
-      title: "Notes for administrators and managers", onclick: () => { setOpen(!isOpen()); draw(); } }, "💬 ", label);
-    if (!isOpen()) { wrap.replaceChildren(btn); return; }
+  const ui = (state.notesUi = state.notesUi || {});
+  const st = (ui[q.id] = ui[q.id] || { open: false, showResolved: false, replyTo: null, editing: null, draft: "" });
+  const mentionsOf = (body) => (state.staff || []).filter((x) => body.includes("@" + x.first)).map((x) => x.email);
+
+  // one editor used for new notes, replies and edits
+  const editor = ({ initial = "", cta, onSave, onCancel }) => {
+    const ta = h("textarea", { rows: 3, maxlength: 2000, placeholder: "Write a note. Use @Name to tag a colleague.", "aria-label": "Note" });
+    ta.value = initial;
     const msg = h("p", { class: "error", role: "alert" });
-    const fail = (e) => { msg.textContent = "Something went wrong: " + (e && e.message || e); };
-    const patch = async (c, fields) => {
-      const { data, error } = await sb.from("question_comments").update(fields).eq("id", c.id).select().single();
-      if (error) { fail(error); return; }
-      Object.assign(c, data); draw();
-    };
-    const del = async (c) => {
-      const { error } = await sb.from("question_comments").delete().eq("id", c.id);
-      if (error) { fail(error); return; }
-      state.notes[q.id] = all().filter((x) => x.id !== c.id && x.parent_id !== c.id); draw();
-    };
-    const add = async (body, parent) => {
-      const { data, error } = await sb.from("question_comments").insert({ question_id: q.id, body, parent_id: parent || null, author_name: myName() }).select().single();
-      if (error) { fail(error); return false; }
-      (state.notes[q.id] = state.notes[q.id] || []).push(data); draw(); return true;
-    };
-    const editor = (initial, okLabel, onOk, onCancel) => {
-      const ta = h("textarea", { rows: 3, maxlength: 2000, "aria-label": "Note" }); ta.value = initial || "";
-      setTimeout(() => ta.focus(), 0);
-      return h("div", { class: "noteedit" }, ta, h("div", { class: "actions" },
-        h("button", { type: "button", class: "btn small", onclick: () => { const v = ta.value.trim(); if (v) onOk(v); } }, okLabel),
-        h("button", { type: "button", class: "linkbtn", onclick: onCancel }, "Cancel")));
-    };
-    const noteNode = (c, isReply) => {
-      const mine = c.author_email === meEmail();
-      const body = h("div", { class: "notebody" });
-      const bar = h("div", { class: "notemeta" }, h("strong", {}, c.author_name || c.author_email), " · ", when(c), c.edited_at ? " · edited" : "");
-      const acts = h("div", { class: "noteacts" });
-      const showText = () => { body.replaceChildren(h("p", {}, c.body)); };
-      showText();
-      if (mine) {
-        acts.append(h("button", { type: "button", class: "linkbtn", onclick: () => {
-          body.replaceChildren(editor(c.body, "Save", (v) => patch(c, { body: v }), showText)); } }, "Edit"),
-          h("button", { type: "button", class: "linkbtn", onclick: () => del(c) }, "Delete"));
-      }
-      return h("div", { class: "note" + (isReply ? " reply" : "") }, bar, body, acts);
-    };
-    const thread = (c) => {
-      const rs = replies(c.id), done = !!c.resolved_at;
-      const box = h("div", { class: "thread" + (done ? " done" : "") });
-      const replySlot = h("div", {});
-      const head = noteNode(c, false);
-      const acts = head.querySelector(".noteacts");
-      acts.prepend(h("button", { type: "button", class: "linkbtn", onclick: () => patch(c, { resolved_at: done ? null : new Date().toISOString() }) }, done ? "Reopen" : "Resolve"));
-      if (!done) acts.prepend(h("button", { type: "button", class: "linkbtn", onclick: () => {
-        replySlot.replaceChildren(editor("", "Reply", async (v) => { await add(v, c.id); }, () => replySlot.replaceChildren())); } }, "Reply"));
-      box.append(head, ...rs.map((r) => noteNode(r, true)), replySlot);
-      if (done) box.prepend(h("div", { class: "resolvedtag" }, "✓ Resolved" + (c.resolved_by ? " by " + c.resolved_by : "")));
-      return box;
-    };
-    const newSlot = h("div", {});
-    const startNew = () => newSlot.replaceChildren(editor("", "Save note", async (v) => { await add(v, null); }, () => newSlot.replaceChildren(h("button", { type: "button", class: "btn small", onclick: startNew }, "New note"))));
-    newSlot.append(h("button", { type: "button", class: "btn small", onclick: startNew }, "New note"));
-    if (!total) startNew();
-    wrap.replaceChildren(btn, h("div", { class: "notepanel" },
-      h("button", { type: "button", class: "notex", "aria-label": "Close notes", title: "Close", onclick: () => { setOpen(false); draw(); } }, "×"),
-      ...tops().map(thread), newSlot, msg));
+    const tags = (state.staff || []).filter((x) => x.email !== meEmail()).map((x) =>
+      h("button", { type: "button", class: "tagbtn", title: "Tag " + x.first, onclick: () => { ta.value += (ta.value && !/\s$/.test(ta.value) ? " " : "") + "@" + x.first + " "; ta.focus(); } }, "@" + x.first));
+    const save = h("button", { type: "button", class: "btn small", onclick: async () => {
+      const body = ta.value.trim(); if (!body) { msg.textContent = "Write something first, or cancel."; return; }
+      save.disabled = true; const err = await onSave(body); save.disabled = false;
+      if (err) msg.textContent = "Could not save: " + err;
+    } }, cta);
+    return h("div", { class: "noteed" }, ta, tags.length ? h("div", { class: "tagrow" }, h("span", { class: "fine nomargin" }, "Tag:"), tags) : null, msg,
+      h("div", { class: "actions" }, save, h("button", { type: "button", class: "btn small ghost", onclick: onCancel }, "Cancel")));
+  };
+  const done = () => { st.replyTo = null; st.editing = null; draw(); };
+
+  const noteItem = (c, isReply) => {
+    if (st.editing === c.id) return h("div", { class: "note" }, editor({ initial: c.body, cta: "Save changes", onCancel: done, onSave: async (body) => {
+      const patch = { body, edited_at: new Date().toISOString(), mentions: mentionsOf(body) };
+      const { error } = await sb.from("question_comments").update(patch).eq("id", c.id);
+      if (error) return error.message; Object.assign(c, patch); done(); } }));
+    const mine = c.author_email === meEmail();
+    return h("div", { class: "note" + (isReply ? " reply" : "") },
+      h("div", { class: "notemeta" }, h("strong", {}, firstName(c.author_email, c.author_name)), h("time", { datetime: c.created_at }, stamp(c.created_at)), c.edited_at ? h("em", { title: "Edited " + stamp(c.edited_at) }, "(edited)") : null),
+      h("p", {}, withMentions(c.body)),
+      h("div", { class: "noteact" },
+        isReply ? null : h("button", { type: "button", class: "linkbtn", onclick: () => { st.replyTo = c.id; st.editing = null; draw(); } }, "Reply"),
+        mine ? h("button", { type: "button", class: "linkbtn", onclick: () => { st.editing = c.id; st.replyTo = null; draw(); } }, "Edit") : null,
+        mine ? h("button", { type: "button", class: "linkbtn", onclick: async () => {
+          if (!window.confirm(isReply ? "Delete this reply?" : "Delete this note and its replies?")) return;
+          const { error } = await sb.from("question_comments").delete().eq("id", c.id);
+          if (error) { alert("Could not delete: " + error.message); return; }
+          state.notes[q.id] = all().filter((x) => x.id !== c.id && x.parent_id !== c.id); draw(); } }, "Delete") : null,
+        isReply ? null : h("button", { type: "button", class: "linkbtn", onclick: async () => {
+          const res = !c.resolved_at; const { error } = await sb.rpc("resolve_comment", { p_id: c.id, p_resolved: res });
+          if (error) { alert("Could not update: " + error.message); return; }
+          c.resolved_at = res ? new Date().toISOString() : null; c.resolved_by = res ? meEmail() : null; draw(); } }, c.resolved_at ? "Reopen" : "Resolve")));
+  };
+  const thread = (c) => {
+    const replies = all().filter((x) => x.parent_id === c.id);
+    return h("div", { class: "thread" + (c.resolved_at ? " resolved" : "") },
+      c.resolved_at ? h("div", { class: "resolvedtag" }, `✓ Resolved by ${firstName(c.resolved_by)} · ${stamp(c.resolved_at)}`) : null,
+      noteItem(c, false), replies.map((r) => noteItem(r, true)),
+      st.replyTo === c.id ? h("div", { class: "reply" }, editor({ cta: "Reply", onCancel: done, onSave: async (body) => {
+        const { data, error } = await sb.from("question_comments").insert({ question_id: q.id, parent_id: c.id, body, mentions: mentionsOf(body), author_name: firstName(meEmail(), state.user.user_metadata?.full_name) }).select().single();
+        if (error) return error.message; (state.notes[q.id] = state.notes[q.id] || []).push(data); done(); } })) : null);
+  };
+  const draw = () => {
+    const openN = roots().filter((c) => !c.resolved_at).length, resN = roots().length - openN;
+    const btn = h("button", { type: "button", class: "notebtn" + (openN ? " has" : ""), "aria-expanded": st.open ? "true" : "false", title: "Notes for administrators and managers",
+      onclick: () => { st.open = !st.open; st.replyTo = null; st.editing = null; draw(); } },
+      "💬 ", openN ? `${openN} note${openN > 1 ? "s" : ""}` : resN ? `${resN} resolved` : "Add note");
+    const parts = [btn];
+    if (st.open) {
+      const shown = roots().filter((c) => st.showResolved || !c.resolved_at);
+      parts.push(h("div", { class: "notepanel" },
+        h("button", { type: "button", class: "xbtn", "aria-label": "Close notes", title: "Close", onclick: () => { st.open = false; st.replyTo = null; st.editing = null; draw(); } }, "✕"),
+        shown.map(thread),
+        resN ? h("button", { type: "button", class: "linkbtn", onclick: () => { st.showResolved = !st.showResolved; draw(); } }, st.showResolved ? "Hide resolved" : `Show ${resN} resolved`) : null,
+        editor({ initial: st.draft, cta: "Save note", onCancel: () => { st.draft = ""; st.open = false; draw(); }, onSave: async (body) => {
+          const { data, error } = await sb.from("question_comments").insert({ question_id: q.id, body, mentions: mentionsOf(body), author_name: firstName(meEmail(), state.user.user_metadata?.full_name) }).select().single();
+          if (error) return error.message; (state.notes[q.id] = state.notes[q.id] || []).push(data); st.draft = ""; draw(); } })));
+    }
+    wrap.replaceChildren(...parts);
   };
   draw();
   return wrap;

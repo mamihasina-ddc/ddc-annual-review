@@ -416,3 +416,18 @@ a.btn { display: inline-block; text-decoration: none; }
 .resolvedtag { font-size: .75rem; color: #4caf7d; font-weight: 700; }
 .noteedit { display: grid; gap: .35rem; } .noteedit .actions { display: flex; gap: .7rem; align-items: center; }
 .notex { z-index: 2; } .notepanel { padding-right: 2.2rem; }
+.notepanel { position: relative; }
+.xbtn { position: absolute; top: .3rem; right: .4rem; border: 0; background: transparent; color: var(--muted); font-size: 1rem; cursor: pointer; line-height: 1; padding: .2rem .35rem; border-radius: 6px; }
+.xbtn:hover { color: inherit; background: var(--panel); }
+.thread { display: grid; gap: .35rem; padding-bottom: .5rem; border-bottom: 1px solid var(--line); }
+.thread.resolved { opacity: .6; }
+.resolvedtag { font-size: .75rem; color: #4caf7d; }
+.note.reply { margin-left: 1.1rem; padding-left: .6rem; border-left: 2px solid var(--line); }
+.notemeta strong { color: inherit; } .notemeta time { color: var(--muted); } .notemeta em { font-style: italic; }
+.noteact { display: flex; gap: .8rem; margin-top: .15rem; font-size: .78rem; }
+.noteed { display: grid; gap: .4rem; }
+.tagrow { display: flex; flex-wrap: wrap; gap: .3rem; align-items: center; }
+.tagbtn { font-size: .72rem; padding: .05rem .45rem; border-radius: 99px; border: 1px solid var(--line); background: var(--panel); color: inherit; cursor: pointer; }
+.tagbtn:hover { border-color: var(--accent); }
+.mention { color: var(--accent); font-weight: 700; }
+.btn.ghost { background: transparent; }

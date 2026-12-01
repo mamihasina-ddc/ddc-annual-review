@@ -69,3 +69,10 @@ The sheet stays private. A small Google Apps Script bound to the sheet (`scripts
 - Times are read as New York time (EST/EDT), 45 minutes by default (`DEFAULT_MINUTES` in the script).
 
 Setup (once): paste `scripts/sheet-sync.gs` in Extensions > Apps Script, add the script property `SYNC_SECRET` (the same value as the `sheet_sync` row of `public.app_secrets`), run `setup()` and authorize. Never commit the secret.
+
+## Booking interviews from the form
+
+- Apply `supabase/migration_booking.sql` once (interview admins, own-interviews-only visibility, `interview_schedule`, `interview_busy`, two-way sync functions).
+- Only the emails in `public.interview_admins` see all interviews; everyone else sees interviews they are part of.
+- Slot rules (`RULES` in `interviews.js`): weekdays only; Madagascar-based people until 11:00 New York time, others 8:00–17:00 New York time; 30-minute grid, 45-minute interviews, at least 6 hours notice, next 3 weeks.
+- People tab column D ("Based in Madagascar") feeds those rules. Re-paste `scripts/sheet-sync.gs` and run `setup()` once to enable the two-way sync (1-minute trigger).

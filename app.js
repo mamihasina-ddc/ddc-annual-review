@@ -159,6 +159,7 @@ async function boot(session) {
       [h("button", { class: "btn primary", onclick: signOut }, "Sign out and use another account")]);
   }
   try { const { data: role } = await sb.rpc("my_role"); state.role = role || "member"; } catch (e) { state.role = "member"; }
+  try { const { data: ia } = await sb.rpc("is_interview_admin"); state.ivAdmin = !!ia; } catch (e) { state.ivAdmin = false; }
   await loadInterviews();
   const { data: row, error } = await sb.from("responses").select("*").eq("user_id", session.user.id).maybeSingle();
   if (error) {
@@ -252,8 +253,19 @@ async function loadInterviews() {
   } catch (e) { state.interviews = state.interviews || []; }
   return state.interviews;
 }
-const myInterviewsAsInterviewee = () => (state.interviews || []).filter((iv) => (iv.interviewee_emails || []).includes(meEmail()) && iv.start_at && iv.status !== "To schedule");
-const myInterviewsAsInterviewer = () => (state.interviews || []).filter((iv) => (state.role === "admin") || (iv.interviewer_emails || []).includes(meEmail()));
+const myInterviewsAsInterviewee = () => (state.interviews || []).filter((iv) => (iv.interviewee_emails || []).includes(meEmail()));
+const myInterviewsAsInterviewer = () => (state.interviews || []).filter((iv) => state.ivAdmin || (iv.interviewer_emails || []).includes(meEmail()));
+async function getBusy(iv) { const { data, error } = await sb.rpc("interview_busy", { p_id: iv.id }); if (error) throw error; return data || []; }
+async function bookInterview(iv, iso) {
+  const { error } = await sb.rpc("interview_schedule", { p_id: iv.id, p_start: iso });
+  return error ? error.message : null;
+}
+async function afterInterviewChange() {
+  await loadInterviews();
+  if (state.view === "interviews") renderInterviews(true);
+  else if (state.view === "form" && state.submitted) renderDone();
+}
+const ivCtx = () => ({ onReply: replyToInterview, onBook: bookInterview, getBusy, onDone: afterInterviewChange });
 async function replyToInterview(iv, reply, note) {
   const { error } = await sb.rpc("interview_reply", { p_id: iv.id, p_reply: reply, p_note: note || null });
   if (error) return error.message;
@@ -264,7 +276,7 @@ function renderInterviews(noReload) {
   app.replaceChildren(
     h("header", { class: "top" }, h("div", { class: "top-in" }, brandBlock(),
       h("div", { class: "who" }, h("span", { class: "email" }, state.user.email), teamLink(), h("button", { class: "linkbtn", onclick: () => { state.view = "form"; render(); } }, state.submitted ? "My submitted review" : "My questionnaire"), h("button", { class: "linkbtn", onclick: signOut }, "Sign out")))),
-    h("main", { class: "wrap" }, interviewsPage(myInterviewsAsInterviewer(), { all: state.role === "admin", mineEmail: meEmail() })));
+    h("main", { class: "wrap" }, interviewsPage(myInterviewsAsInterviewer(), { all: !!state.ivAdmin, ctx: ivCtx() })));
   window.scrollTo({ top: 0 });
   if (noReload) return;
   loadInterviews().then(() => { if (state.view === "interviews" && !document.activeElement?.closest?.("textarea")) { const y = window.scrollY; renderInterviews(true); window.scrollTo({ top: y }); } });
@@ -868,7 +880,7 @@ function renderDone() {
         state.showReview ? null : h("div", { class: "actions noprint" },
           h("button", { class: "btn primary", onclick: () => { state.showReview = true; renderDone(); } }, "Get my review"),
           h("span", { class: "fine" }, "A summary of your answers and your 2027 learning targets, to print as PDF or download as Excel."))),
-      ...myInterviewsAsInterviewee().map((iv) => myInterviewCard(iv, replyToInterview)),
+      ...myInterviewsAsInterviewee().map((iv) => myInterviewCard(iv, ivCtx())),
       state.showReview ? reviewPanel({ name: state.answers.name || state.user.email, ans: state.answers, answerRows: answerRows(), who: "you" }) : null,
       reviewNode(true)));
 }
@@ -877,8 +889,8 @@ function renderDone() {
 // ---------- team answers (administrators and managers)
 const withAnswers = (answers, fn) => { const keep = state.answers; state.answers = answers || {}; try { return fn(); } finally { state.answers = keep; } };
 function teamLink() {
-  const iv = myInterviewsAsInterviewer().length || state.role === "admin"
-    ? h("button", { class: "linkbtn", onclick: () => { state.view = "interviews"; state.detail = null; render(); } }, state.role === "admin" ? "Interviews" : "My interviews") : null;
+  const iv = myInterviewsAsInterviewer().length || state.ivAdmin
+    ? h("button", { class: "linkbtn", onclick: () => { state.view = "interviews"; state.detail = null; render(); } }, state.ivAdmin ? "All interviews" : "My interviews") : null;
   if (state.role !== "admin" && state.role !== "manager") return iv;
   return [iv, h("button", { class: "linkbtn", onclick: () => { state.view = "team"; state.detail = null; render(); } }, "Team answers"),
     h("button", { class: "linkbtn", onclick: () => { state.view = "insights"; state.detail = null; render(); } }, "Team insights")];

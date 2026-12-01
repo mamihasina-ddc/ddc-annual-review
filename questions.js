@@ -55,7 +55,7 @@ const S = {
   files: "Files and deliverables", wrapbook: "Wrapbook and project accountability", archiving: "Project archiving",
   unit: "Unit management", system: "System management (workflow and storage)", gear: "Production gear management",
   rnd: "Research and development (AI and new tools)", marketing: "Marketing and brand", admin: "Admin and finance",
-  english: "English", aiProd: "AI for productivity",
+  english: "English", communication: "Communication", aiProd: "AI for productivity",
 };
 const WRAP = "Wrap book (accountability and traceability)";
 // Shown with every wrap book item, so that everybody sees it is a 2027 requirement.
@@ -120,7 +120,7 @@ export const SKILLS = [
     HEAD("Finishing"),
     S.color, S.mix] },
   { group: "Company or unit-wide", items: [S.unit, S.system, S.gear, S.rnd, S.marketing, S.admin] },
-  { group: "Other", items: [S.english, S.aiProd, SPECIFY("Other (please specify)")] },
+  { group: "Other", items: [S.communication, S.english, S.aiProd, SPECIFY("Other (please specify)")] },
 ];
 
 // Skill levels: a slider runs from 0 to 5 and may sit between two levels.

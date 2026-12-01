@@ -146,14 +146,27 @@ export function myInterviewCard(iv, ctx) {
 
 // ---------- the interviews page: compact chips in chronological order
 const STATUS_CLASS = { "To schedule": "todo", Proposed: "prop", Scheduled: "sched", Done: "done" };
-function chip(iv, ctx) {
+// Interviews that overlap in time and share a person (interviewer or interviewee).
+export function findClashes(rows) {
+  const who = (iv) => new Set([...(iv.interviewer_emails || []), ...(iv.interviewee_emails || []), ...(iv.interviewer_names || []).map((n) => "n:" + n)].map((x) => String(x).toLowerCase()));
+  const live = rows.filter((r) => r.start_at && r.status !== "Done"), bad = new Map();
+  for (let i = 0; i < live.length; i++) for (let j = i + 1; j < live.length; j++) {
+    const a = live[i], b = live[j];
+    const a0 = Date.parse(a.start_at), a1 = a0 + (a.duration_min || 45) * 60000, b0 = Date.parse(b.start_at), b1 = b0 + (b.duration_min || 45) * 60000;
+    if (a0 >= b1 || b0 >= a1) continue;
+    const wa = who(a); if (![...who(b)].some((x) => wa.has(x))) continue;
+    for (const [x, y] of [[a, b], [b, a]]) { if (!bad.has(x.id)) bad.set(x.id, []); bad.get(x.id).push(y.interviewee_name); }
+  }
+  return bad;
+}
+function chip(iv, ctx, clash) {
   const scheduled = !!iv.start_at, mine = localZone();
   const p = scheduled ? parts(new Date(iv.start_at), mine) : null;
   const mgp = scheduled ? parts(new Date(iv.start_at), MG) : null, nyp = scheduled ? parts(new Date(iv.start_at), NY) : null;
   const replyTag = iv.reply === "confirmed" ? h("span", { class: "rtag ok", title: "Confirmed by the interviewee" }, "✓ confirmed")
     : iv.reply === "other_time" ? h("span", { class: "rtag warn", title: iv.reply_note || "Asked for another time" }, "↻ other time")
     : iv.status === "Proposed" ? h("span", { class: "rtag", title: "Waiting for the interviewee" }, "waiting") : null;
-  return h("div", { class: "ivchip " + (STATUS_CLASS[iv.status] || "") },
+  return h("div", { class: "ivchip " + (STATUS_CLASS[iv.status] || "") + (clash ? " clash" : ""), title: clash ? "Time conflict with " + clash.join(", ") : "" },
     h("div", { class: "ivc-top" }, h("strong", { class: "ivc-name", title: iv.interviewee_name }, iv.interviewee_name), h("span", { class: "dot", title: iv.status })),
     scheduled ? h("div", { class: "ivc-when" }, `${p.date} · ${p.time}`, h("small", {}, " " + p.tzn)) : h("div", { class: "ivc-when muted" }, "Not scheduled"),
     h("div", { class: "ivc-sub", title: (iv.interviewer_names || []).join(", ") }, scheduled ? `${mgp.time} MG · ${nyp.time} EST · ` : "", (iv.interviewer_names || []).join(", ")),
@@ -168,12 +181,13 @@ export function interviewsPage(rows, { all, ctx }) {
   const when = (iv) => (iv.start_at ? new Date(iv.start_at).getTime() : Infinity);
   const sorted = rows.slice().sort((a, b) => when(a) - when(b) || a.interviewee_name.localeCompare(b.interviewee_name));
   const planned = sorted.filter((iv) => iv.start_at), unplanned = sorted.filter((iv) => !iv.start_at);
+  const clashes = findClashes(rows);
   const count = (s) => rows.filter((r) => r.status === s).length;
   const summary = ["To schedule", "Proposed", "Scheduled", "Done"].map((s) => `${count(s)} ${s.toLowerCase()}`).join(" · ");
   return h("section", {},
     h("div", { class: "card" }, h("h1", {}, all ? "All interviews" : "My interviews"),
-      h("p", { class: "muted" }, all ? "Every interview, in chronological order. " : "The interviews you take part in, in chronological order. ", summary)),
-    planned.length ? h("div", { class: "ivgrid" }, planned.map((iv) => chip(iv, ctx))) : null,
-    unplanned.length ? [h("h3", { class: "ivhead2" }, "Not scheduled yet"), h("div", { class: "ivgrid" }, unplanned.map((iv) => chip(iv, ctx)))] : null,
+      h("p", { class: "muted" }, all ? "Every interview, in chronological order. " : "The interviews you take part in, in chronological order. ", summary, clashes.size ? h("span", { class: "ivwarn" }, ` · ${clashes.size} chips overlap (glowing)`) : null)),
+    planned.length ? h("div", { class: "ivgrid" }, planned.map((iv) => chip(iv, ctx, clashes.get(iv.id)))) : null,
+    unplanned.length ? [h("h3", { class: "ivhead2" }, "Not scheduled yet"), h("div", { class: "ivgrid" }, unplanned.map((iv) => chip(iv, ctx, clashes.get(iv.id))))] : null,
     !rows.length ? h("p", { class: "muted" }, "Nothing here yet. Interviews appear as soon as Natalia sets them up in the planning sheet.") : null);
 }

@@ -387,3 +387,12 @@ a.btn { display: inline-block; text-decoration: none; }
 .chip.on { background: var(--accent); color: var(--accent-ink); border-color: var(--accent); font-weight: 700; }
 .chips.slots .chip { min-width: 4.2rem; text-align: center; }
 .ivpick { margin: .6rem 0 .2rem; }
+
+/* conflicting interviews: slow glow in the chip's own status colour */
+.ivchip { --glow: #8a8f9a; } .ivchip.prop { --glow: #5b9bd5; } .ivchip.sched { --glow: #e3c928; } .ivchip.done { --glow: #4caf7d; }
+.ivchip.clash { animation: ivglow 3.6s ease-in-out infinite; }
+@keyframes ivglow {
+  0%, 100% { box-shadow: 0 6px 10px -6px color-mix(in srgb, var(--glow) 25%, transparent), 0 0 0 0 transparent; }
+  50% { box-shadow: 0 9px 18px -4px color-mix(in srgb, var(--glow) 85%, transparent), 0 0 4px 0 color-mix(in srgb, var(--glow) 40%, transparent); }
+}
+@media (prefers-reduced-motion: reduce) { .ivchip.clash { animation: none; box-shadow: 0 8px 14px -5px var(--glow); } }

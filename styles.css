@@ -396,3 +396,13 @@ a.btn { display: inline-block; text-decoration: none; }
   50% { box-shadow: 0 9px 18px -4px color-mix(in srgb, var(--glow) 85%, transparent), 0 0 4px 0 color-mix(in srgb, var(--glow) 40%, transparent); }
 }
 @media (prefers-reduced-motion: reduce) { .ivchip.clash { animation: none; box-shadow: 0 8px 14px -5px var(--glow); } }
+
+/* notes on questions (admins and managers) */
+.qnotes { margin: -.15rem 0 .5rem; }
+.notebtn { font-size: .75rem; padding: .1rem .55rem; border-radius: 99px; border: 1px dashed var(--line); background: transparent; color: var(--muted); cursor: pointer; }
+.notebtn.has { border-style: solid; border-color: var(--accent); color: var(--accent); }
+.notebtn:hover { color: inherit; border-color: var(--accent); }
+.notepanel { margin-top: .4rem; padding: .6rem .75rem; border-left: 3px solid var(--accent); background: var(--panel2); border-radius: 0 8px 8px 0; display: grid; gap: .5rem; }
+.notepanel textarea { width: 100%; box-sizing: border-box; }
+.note p { margin: .15rem 0 0; white-space: pre-wrap; }
+.notemeta { font-size: .78rem; color: var(--muted); display: flex; gap: .35rem; align-items: center; flex-wrap: wrap; }

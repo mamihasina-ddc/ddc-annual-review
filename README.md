@@ -76,3 +76,7 @@ Setup (once): paste `scripts/sheet-sync.gs` in Extensions > Apps Script, add the
 - Only the emails in `public.interview_admins` see all interviews; everyone else sees interviews they are part of.
 - Slot rules (`RULES` in `interviews.js`): weekdays only; Madagascar-based people until 11:00 New York time, others 8:00–17:00 New York time; 30-minute grid, 45-minute interviews, at least 6 hours notice, next 3 weeks.
 - People tab column D ("Based in Madagascar") feeds those rules. Re-paste `scripts/sheet-sync.gs` and run `setup()` once to enable the two-way sync (1-minute trigger).
+
+## Notes on questions
+
+Administrators and managers see a "Add note" button under each question. Apply `supabase/migration_comments.sql` once. Respondents never see the notes (row-level security).

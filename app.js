@@ -161,6 +161,7 @@ async function boot(session) {
   try { const { data: role } = await sb.rpc("my_role"); state.role = role || "member"; } catch (e) { state.role = "member"; }
   try { const { data: ia } = await sb.rpc("is_interview_admin"); state.ivAdmin = !!ia; } catch (e) { state.ivAdmin = false; }
   await loadInterviews();
+  await loadNotes();
   const { data: row, error } = await sb.from("responses").select("*").eq("user_id", session.user.id).maybeSingle();
   if (error) {
     return showMessage("We could not load your answers", error.message, [h("button", { class: "btn", onclick: () => location.reload() }, "Reload")]);
@@ -366,9 +367,56 @@ function specifyInput(value, onInput) {
   return i;
 }
 
+// ---------- notes on the questions (administrators and managers only)
+const canNote = () => state.role === "admin" || state.role === "manager";
+async function loadNotes() {
+  state.notes = {};
+  if (!canNote()) return;
+  try {
+    const { data } = await sb.from("question_comments").select("*").order("created_at");
+    (data || []).forEach((c) => { (state.notes[c.question_id] = state.notes[c.question_id] || []).push(c); });
+  } catch (e) { /* table not created yet: no notes */ }
+}
+function notesNode(q) {
+  const list = () => (state.notes && state.notes[q.id]) || [];
+  const wrap = h("div", { class: "qnotes" });
+  const open = () => !!(state.notesOpen && state.notesOpen[q.id]);
+  const draw = () => {
+    const n = list().length;
+    const btn = h("button", { type: "button", class: "notebtn" + (n ? " has" : ""), "aria-expanded": open() ? "true" : "false",
+      title: "Notes for administrators and managers", onclick: () => { state.notesOpen = { ...(state.notesOpen || {}), [q.id]: !open() }; draw(); } },
+      "💬 ", n ? `${n} note${n > 1 ? "s" : ""}` : "Add note");
+    const parts = [btn];
+    if (open()) {
+      const ta = h("textarea", { rows: 3, maxlength: 2000, placeholder: "Your note on this question (only administrators and managers see it)", "aria-label": "Note" });
+      const msg = h("p", { class: "error", role: "alert" });
+      parts.push(h("div", { class: "notepanel" },
+        list().map((c) => h("div", { class: "note" },
+          h("div", { class: "notemeta" }, h("strong", {}, c.author_name || c.author_email), " · ", new Date(c.created_at).toLocaleString("en-GB", { day: "numeric", month: "short", hour: "2-digit", minute: "2-digit" }),
+            c.author_email === meEmail() ? h("button", { type: "button", class: "linkbtn", onclick: async () => {
+              const { error } = await sb.from("question_comments").delete().eq("id", c.id);
+              if (error) { msg.textContent = "Could not delete: " + error.message; return; }
+              state.notes[q.id] = list().filter((x) => x.id !== c.id); draw();
+            } }, "Delete") : null),
+          h("p", {}, c.body))),
+        ta, msg,
+        h("button", { type: "button", class: "btn small", onclick: async () => {
+          const body = ta.value.trim(); if (!body) return;
+          const { data, error } = await sb.from("question_comments").insert({ question_id: q.id, body, author_name: (state.answers && state.answers.name) || state.user.user_metadata?.full_name || "" }).select().single();
+          if (error) { msg.textContent = "Could not save the note: " + error.message; return; }
+          (state.notes[q.id] = state.notes[q.id] || []).push(data); draw();
+        } }, "Save note")));
+    }
+    wrap.replaceChildren(...parts);
+  };
+  draw();
+  return wrap;
+}
+
 function questionNode(q) {
   const box = h("section", { class: "q", id: "q-" + q.id });
   box.append(h("div", { class: "qhead" }, q.num ? h("span", { class: "qnum" }, q.num) : null, h("h3", {}, q.text, tagFor(q))));
+  if (canNote()) box.append(notesNode(q));
   if (q.hint) box.append(h("p", { class: "hint" }, q.hint));
   switch (q.type) {
     case "stars": box.append(starsNode(q)); break;

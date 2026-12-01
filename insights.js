@@ -59,7 +59,6 @@ export function skillRows(ans) {
 }
 export const RATINGS = [
   { id: "q1", label: "Overall rating of the year" },
-  { id: "q2", label: "Would recommend DDC as a place to work" },
   { id: "q9", label: "Organization of work by Units" },
   { id: "q21", label: "Confidence in a future at DDC" },
 ];

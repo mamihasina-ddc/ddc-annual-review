@@ -337,6 +337,8 @@ function sectionNode(s) {
   return h("section", { class: "card" },
     h("h1", {}, s.title),
     s.id === "about" ? h("p", { class: "lead" }, `Today is ${new Date().toLocaleDateString("en-GB", { day: "numeric", month: "long", year: "numeric" })}. Your answers save automatically.`) : null,
+    s.id === "about" ? h("p", { class: "lead" }, "Plan about 30 minutes if you mostly rate and choose, and 45 to 60 minutes if you also write detailed answers. You do not need to comment on every question, and you can stop and come back: your answers save automatically.") : null,
+    s.id === "about" ? h("p", { class: "lead" }, "Your answers should reflect your own experience and your own words. It is fine to use tools such as AI voice notes or transcription to help you express yourself, as long as the content comes from you. Short, plain answers are welcome.") : null,
     s.id === "about" ? h("p", { class: "tip only-small" }, "For the best experience, please fill in this review on a computer.") : null,
     s.id === "about" ? h("p", { class: "fine" }, ACCESS_NOTE) : null,
     s.intro ? h("p", { class: "lead" }, s.intro) : null,
@@ -723,7 +725,7 @@ function openSkillDialog(q, it) {
   const ok = h("button", { type: "button", class: "btn primary" }, "Validate");
   const check = () => { ok.disabled = !(cur != null && tgt != null && (!it.specify || name.trim())); };
   const sCur = levelSlider("Your current level (2026)", cur, (v) => { cur = v; check(); });
-  const sTgt = levelSlider("Where you see this skill in one year (2027)", tgt, (v) => { tgt = v; check(); });
+  const sTgt = levelSlider("How you would like to improve this skill in the coming year (2027)", tgt, (v) => { tgt = v; check(); });
   const prev = document.activeElement;
   const close = () => { overlay.remove(); document.body.classList.remove("modal-open"); document.removeEventListener("keydown", onKey); if (prev && prev.focus) prev.focus(); };
   const onKey = (e) => { if (e.key === "Escape") close(); };

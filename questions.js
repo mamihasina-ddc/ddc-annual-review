@@ -37,7 +37,8 @@ export const PROJECTS = [
   project("RTSL", ["Caribbean", "Zambia"]),
   project("Slack", ["Box", "Gozney", "Mr Beast", "NSMBW", "HQ"], "Slack, other (please specify)"),
   project("UFS", ["UFS"]),
-  project("Undivided and IA", ["Undivided Social", "Undivided Black Austin", "Rising with Manpreet", "IA Next 250", "IA Event Coverage", "IA FSC (Catholic)", "IA FSC (Sikh)", "IA FSC (Jewish)", "IA FSC (Black Christian)"]),
+  project("Undivided", ["Muslim", "Jewish", "Sikh", "LDS", "Gullah Geechee", "Black Austin", "Creating additional social media and festival content"]),
+  project("Interfaith America", ["IA Next 250", "IA Event Coverage", "IA FSC (Catholic)", "IA FSC (Sikh)", "IA FSC (Jewish)", "IA FSC (Black Christian)"]),
   project("WOAH", ["HPAI Argentina", "HPAI", "Colombia", "Chile", "Jordan", "Tanzania", "Thailand", "AMR", "Nicaragua SIMEX", "Argentina", "A Day in the Life of Veterinarians"]),
   project("Others", ["Temu", "FOL We the People", "Possible Worlds", "DDC Mada’s short stories"], "Other (please specify)"),
 ];
@@ -177,7 +178,6 @@ export const QUESTIONS = [
 
   // ---- Your year at DDC
   { id: "q1", must: true, section: "year", type: "stars", text: "Overall, how would you rate your year at DDC?" },
-  { id: "q2", must: true, section: "year", type: "scale", text: "How likely are you to recommend DDC as a place to work to a friend or colleague?", low: "Not at all", high: "Definitely" },
   { id: "q3", section: "year", type: "long", text: "What went well this year? Please give examples." },
   { id: "q4", section: "year", type: "long", text: "And what did not go so well? Please give examples." },
   { id: "q5", section: "year", type: "rank", n: 3, min: 1, text: "Which were your 3 favorite projects this year?", hint: "Choose up to 3, your favorite first.", options: PROJECTS, follow: { id: "q5_why", type: "short", text: "Why?" } },
@@ -211,8 +211,8 @@ export const QUESTIONS = [
   // ---- Skills and growth
   {
     id: "q11", section: "skills", type: "skillplan", options: SKILLS,
-    text: "What is your current level in your skills, and how would you see them in one year?",
-    hint: "Expand the sections and tick only the skills that apply to you: the ones you use now and the ones you want to develop. For each, set your current level (2026) and where you would like it to be in one year (2027). A skill is missing? Use “Add a skill” at the bottom of any section, especially in Field production and Post-production. Comments are optional.",
+    text: "What is your current level in your skills, and how would you like to improve them in the coming year?",
+    hint: "Expand the sections and tick only the skills that apply to you: the ones you use now and the ones you want to develop. For each, set your current level (2026) and where you would like it to be in the coming year (2027). A skill is missing? Use “Add a skill” at the bottom of any section, especially in Field production and Post-production. Comments are optional.",
     follow: { id: "q11_example", type: "short", text: "Which skill did you develop the most this year? Give one example." },
   },
   {

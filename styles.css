@@ -299,3 +299,46 @@ button.trow:hover { border-color: var(--accent); }
 .tstat { font-weight: 600; font-size: .8rem; color: var(--muted); }
 .tstat.submitted { color: var(--ok); }
 @media (max-width: 560px) { .trow { grid-template-columns: 1fr 1fr; } .thead { display: none; } }
+
+.wrapnote { margin: 0 0 .8rem; color: var(--muted, #9aa3a8); }
+.addskill { margin: .5rem .2rem .3rem; font-weight: 600; }
+.subhead { margin: 1rem 0 .1rem; padding: 0 .2rem; font-size: .78rem; letter-spacing: .06em; text-transform: uppercase; color: var(--accent); }
+.gintro { margin: .2rem 0 .5rem; font-size: .88rem; color: var(--muted); border-left: 3px solid var(--accent); padding-left: .7rem; }
+.shint { display: block; margin-top: .15rem; font-size: .8rem; line-height: 1.4; color: var(--muted); font-weight: 400; }
+.skillhint { margin: 0 0 .8rem; padding: .6rem .8rem; border-radius: 6px; background: var(--panel2); font-size: .88rem; color: var(--muted); user-select: text; }
+.pick { align-items: flex-start; }
+.pick .box { margin-top: .1rem; }
+.items.sl { grid-template-columns: 1fr; }
+.subhead { grid-column: 1 / -1; }
+
+/* ---- review, comparison and team insights */
+.review h3, .insights h3 { margin: 1.4rem 0 .5rem; font-size: 1rem; }
+.bul { margin: .4rem 0 .6rem 1.1rem; padding: 0; } .bul li { margin: .3rem 0; line-height: 1.45; }
+.actions { display: flex; flex-wrap: wrap; align-items: center; gap: .6rem .9rem; margin: 1.2rem 0 .2rem; }
+.rtbl-wrap { overflow-x: auto; margin: .3rem 0 .6rem; }
+.rtbl { border-collapse: collapse; width: 100%; font-size: .85rem; }
+.rtbl th { text-align: left; font-weight: 600; color: var(--muted); font-size: .76rem; text-transform: uppercase; letter-spacing: .04em; padding: .35rem .6rem .35rem 0; border-bottom: 1px solid var(--line); }
+.rtbl td { padding: .45rem .6rem .45rem 0; border-bottom: 1px solid var(--line); vertical-align: top; }
+.mbar { display: inline-block; vertical-align: middle; width: 90px; height: .55rem; background: var(--panel2); border-radius: 999px; overflow: hidden; margin-right: .4rem; }
+.mbar > span { display: block; height: 100%; background: var(--accent); }
+.diff { font-size: .78rem; font-weight: 600; } .diff.up { color: #7fd99a; } .diff.down { color: #ff9a8a; } .diff.same { color: var(--muted); }
+.stats { display: flex; flex-wrap: wrap; gap: .7rem; margin: .6rem 0 .4rem; }
+.stat { flex: 1 1 130px; background: var(--panel2); border-radius: 8px; padding: .7rem .9rem; display: grid; gap: .1rem; }
+.stat b { font-size: 1.6rem; color: var(--accent); line-height: 1.1; } .stat span { font-size: .8rem; color: var(--muted); }
+.brow { display: flex; flex-wrap: wrap; align-items: center; gap: .2rem .6rem; padding: .3rem 0; font-size: .88rem; border-bottom: 1px solid var(--line); }
+.brow .bl { flex: 1 1 260px; } .brow .bv small { color: var(--muted); } .brow .who { flex: 1 1 100%; font-size: .78rem; color: var(--muted); }
+.tabs { display: flex; gap: .3rem; border-bottom: 1px solid var(--line); margin: .6rem 0 1rem; flex-wrap: wrap; }
+.tab { background: none; border: 0; color: var(--muted); padding: .55rem .9rem; font: inherit; font-weight: 600; border-bottom: 3px solid transparent; cursor: pointer; }
+.tab.on { color: var(--accent); border-bottom-color: var(--accent); }
+.skrow { border-bottom: 1px solid var(--line); padding: .15rem .2rem; } .skrow > summary { cursor: pointer; display: flex; flex-wrap: wrap; gap: .2rem 1rem; padding: .4rem 0; }
+.sname2 { flex: 1 1 260px; font-weight: 600; } .sinfo { font-size: .8rem; color: var(--muted); }
+.voices { list-style: none; margin: .4rem 0; padding: 0; } .voices li { padding: .5rem 0; border-bottom: 1px solid var(--line); display: grid; gap: .15rem; font-size: .9rem; white-space: pre-wrap; } .voices b { color: var(--accent); font-size: .8rem; }
+@media print {
+  body { background: #fff !important; color: #000 !important; }
+  .top, .noprint, .steps, .nav, .progress, #savestate, .grpctl, button.linkbtn { display: none !important; }
+  .card { background: #fff !important; border: 0 !important; box-shadow: none !important; color: #000 !important; padding: 0 !important; margin: 0 0 1rem !important; }
+  .card *, .rtbl td, .rtbl th { color: #000 !important; border-color: #bbb !important; }
+  .mbar { background: #ddd !important; -webkit-print-color-adjust: exact; print-color-adjust: exact; } .mbar > span { background: #555 !important; -webkit-print-color-adjust: exact; print-color-adjust: exact; }
+  details > summary { font-weight: 600; } details:not([open]) > *:not(summary) { display: block; }
+  .rtbl, .brow, .skrow { break-inside: avoid; }
+}

@@ -37,7 +37,7 @@ insert into public.allowed_users (email, full_name, role) values
 -- role is 'member' (default), 'manager' or 'admin'
 ```
 
-Only these Google accounts can fill in the review. Each person can read and edit only their own answers until they submit. Administrators can read everyone's answers. Managers can read the answers of members only (not of administrators or other managers). They open them from the "Team answers" link at the top of the page. To change someone's level: `update public.allowed_users set role = 'manager' where email = '...';`
+Only these Google accounts can fill in the review. Each person can read and edit only their own answers until they submit. Administrators can read everyone's answers. Managers can read the answers of members only (not of administrators or other managers). They open them from the "Team answers" link at the top of the page. Each person's page shows an automatic review compared with the colleagues they can see, and "Team insights" gives team-level statistics (overview, by skill, by question) with PDF printing and Excel download. To change someone's level: `update public.allowed_users set role = 'manager' where email = '...';`
 
 ## Reading the answers
 Answers are one row per person in `public.responses`: `status` (draft or submitted), `answers` (JSON), `submitted_at`. Claude can read this table through the Supabase connector to build the analysis, or export it to CSV from the Supabase dashboard.
@@ -53,3 +53,6 @@ Answers are one row per person in `public.responses`: `status` (draft or submitt
 - The submit rules live in `RULES` in `questions.js`: name, Q1 and Q2 answered; at least 20 questions answered in total; at least 2 on pages 2, 3, 4 and 6; at least 1 on the well-being page. Change the numbers there.
 - The review page lists the questions still open and refreshes every time it is opened.
 - The allowlist in Supabase (`public.allowed_users`) holds the team (3 administrators, 2 managers, the rest members). Add or remove people with SQL like the example above.
+
+## Reviews and exports
+After submitting, each person can open an automatic review of their answers (not AI: fixed rules in `insights.js`), print it as PDF and download it as Excel. `xlsx.js` writes the Excel files in the browser, no library needed. The sentence templates and thresholds are in `insights.js`; the screens are in `reports.js`.

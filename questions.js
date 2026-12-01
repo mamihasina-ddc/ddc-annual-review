@@ -49,7 +49,7 @@ const S = {
   planning: "Planning, logistics and permits", hiring: "Freelancer hiring",
   camera: "Camera and lighting", sound: "Sound recording", interview: "Interviewing", photo: "Photography",
   supervision: "Post-production supervision", media: "Media and library management (ingest, backup, archiving)", aroll: "A-roll and storytelling",
-  edit: "Video editing", mix: "Sound editing and mix", color: "Color grading", graphics: "Graphic design",
+  edit: "Video editing", mix: "Sound mixing", color: "Color grading", graphics: "Graphic design",
   aiContent: "AI content generation/editing", licensing: "External content licensing", assist: "Production assistance (transcription, translation, subtitling…)",
   files: "Files and deliverables", wrapbook: "Wrapbook and project accountability", archiving: "Project archiving",
   unit: "Unit management", system: "System management (workflow and storage)", gear: "Production gear management",
@@ -59,19 +59,65 @@ const S = {
 const WRAP = "Wrap book (accountability and traceability)";
 // Shown with every wrap book item, so that everybody sees it is a 2027 requirement.
 export const WRAP_NOTE = {
-  title: "Wrap book: a 2027 requirement",
-  text: "From 2027, a wrap book becomes a main deliverable of every project. It means keeping track of the project from pre-production to final delivery: a master list of crew and participants, freelancer contracts, invoices, W-9 / W-8BEN tax forms, expense records and more. We plan to build an app that centralizes this and guides the team through it. For now, we simply want everybody to be aware of it. We will explain more in the individual interviews.",
+  title: "About the wrap book",
+  text: "Tick this skill only if it applies to you. From 2027, a wrap book becomes a main deliverable of every project (crew and participant lists, freelancer contracts, invoices, tax forms, expense records). We will explain more in the individual interviews.",
 };
+const K = (label, hint) => ({ label, hint });
+const HEAD = (heading) => ({ heading });
+const POST_INTRO = "Post-production is the heart of our craft, so this section is longer. Read each description: it will help you spot your own learning needs. Use the comment field to tell us about your specific needs. You can copy and paste the parts of a description that fit you (or do not) to show us how you assess your abilities.";
+const FIELD_INTRO = "Field production is also a core craft, so it is split into specific skills. Read the descriptions to spot your learning needs, and use the comment field to tell us about them. You can copy and paste parts of a description to show how you assess yourself.";
 const wrapKey = (phase) => `${WRAP} [${phase}]`;
-const wrapSkill = (phase) => ({ label: WRAP, key: wrapKey(phase), wrap: true });
+const wrapSkill = (phase, hint) => ({ label: `Wrap book: ${phase.toLowerCase()}`, key: wrapKey(phase), wrap: true, hint });
 
 export const SKILLS = [
-  { group: "Project management", items: [S.creativeDir, S.clientRel, S.coord, S.writing, wrapSkill("Project management")] },
+  { group: "Project management", items: [S.creativeDir, S.clientRel, S.coord, S.writing, wrapSkill("Project management", "Keep the wrap book of the whole project in order, from pre-production to final delivery.")] },
   { group: "Contract management", items: [S.negotiation, S.techProposal, S.budget] },
-  { group: "Pre-production", items: [S.planning, S.hiring, wrapSkill("Pre-production")] },
-  { group: "Field production", items: [S.camera, S.sound, S.interview, S.photo, wrapSkill("Field production")] },
-  { group: "Post-production", items: [S.supervision, S.media, S.aroll, S.edit, S.mix, S.color, S.graphics, S.aiContent, S.licensing, S.assist, wrapSkill("Post-production")] },
-  { group: "Delivery", items: [S.files, { label: S.wrapbook, wrap: true }, S.archiving] },
+  { group: "Pre-production", items: [S.planning, K("Budgeting", "Build the project budget and keep track of it during preparation and production."), S.hiring, wrapSkill("Pre-production", "Contracts, W-9 / W-8BEN(E) forms, invoices, the pre-production bundle and the contacts list.")] },
+  { group: "Field production", intro: FIELD_INTRO, items: [
+    HEAD("Cinematography and photography"),
+    K("Beauty shots", "An interesting scene, nice lighting, balanced and expressive framing, camera motion."),
+    K("Advanced camera processes", "Timelapses, hyperlapses, gimbal and drone motions (reveal, tracking, top-down, POV, 3-axis motion) and camera-led transitions (in and out)."),
+    K("Portrait and hero shot direction", "Direct the hero: smiling at the camera, looking away, acting. Combine it with camera motion and a good choice of background, set design, wardrobe and hair and make-up."),
+    K("Formal interview setup", "Choice of background, lighting, framing and sound recording."),
+    K("Basic visual coverage of a scene", "Establishing shot, continuity of action covered from different angles when needed, plus cutaways."),
+    K("Vérité scene filming", "Follow live dialogue and the context around it (emotions, characters’ backstories, relationship dynamics), beyond simple visual coverage."),
+    K("Two-camera technique", "The A-camera covers the priorities. The B-camera adds visual narration that complements it (moments, framing)."),
+    S.photo,
+    HEAD("Production and technical support"),
+    K("Logistics and time management", "Organize travel, transport, equipment and schedules on location, and keep the shooting days on time."),
+    K("Coordination with hosts and fixers", "Work with local hosts and fixers: agree on what is needed, keep them informed and handle changes on the ground."),
+    K("Interviewing", "Put the interviewee at ease. Explain the process and basic principles. Ask the planned questions and get answers of decent length and depth. Understand the topic and dive deeper when needed. Ask follow-up questions for more sincere answers (“Why?”, “How did you feel about it?”)."),
+    S.sound,
+    wrapSkill("Field production", "Release forms, accounting and receipts, invoices…")] },
+  { group: "Post-production", intro: POST_INTRO, items: [
+    HEAD("Organization"),
+    S.supervision, S.media, S.licensing, S.assist, S.files, S.archiving,
+    wrapSkill("Post-production", "Crew list, licenses master library, shot list…"),
+    HEAD("Video editing"),
+    S.aroll,
+    K("Shot selection", "Know the difference between A-level, B-level and C-level shots, and choose accordingly."),
+    K("Literal b-roll coverage", "Show what the A-roll says: when the narration says “dog”, cover it with a dog."),
+    K("Technically clean editing", "No unintentional jump cuts or flash frames. Captions and titles aligned with both A-roll and b-roll cuts. Basic continuity (the right sequence of camera angles). J-cuts and L-cuts for smooth audio."),
+    K("Rhythmic b-roll editing", "Cut to the music beat. Match the cadence and length of the b-roll to the energy of the A-roll."),
+    K("Consistent scene construction", "Build a sequence that tells a short story from a continuity of actions (setup, escalation, outcome), with matching framing, lighting and color."),
+    K("Dynamic and transition-driven editing", "Expressive montages built on motion-driven continuity (cut from a pan right to another pan right). Seamless transitions (natural wipes, masked wipes). Keyframed motion (speed ramps, parallax, subtle digital push-ins). Intentional layering and picture-in-picture. Added textures (film grain, ink stains, light leaks)."),
+    K("Use of visual elements", "Create, or request knowing exactly what you want, custom titles and animated text, motion graphics, parallax photos, AI-generated illustrations… to enhance the footage and the scene construction."),
+    K("Mixed-media direction", "Spot the gaps in the existing footage, then shoot quick inserts or generate custom assets with AI to lift the story."),
+    K("Vérité editing", "Build a narrative from b-roll and live soundbites, without a guiding interview, voice-over or music track."),
+    K("Conceptual and metaphorical b-roll editing", "Illustrate abstract ideas (a ticking clock for “burnout”). Use visual contrast (calm visuals over tense narration) to create irony or depth."),
+    HEAD("Music and sound"),
+    K("Music selection", "Choose the right genres, tempos and moods (ambient, rhythmic, inspirational…)."),
+    K("Music editing around the A-roll", "Change tracks, or progress within one track, to serve the narrative structure. Shorten a track by cutting and stitching parts seamlessly (matching beat counts). Smooth transitions between tracks (seamless dry cut, soft landing or intentional hard drop, added SFX). Build floats and crescendos. Use music, its absence or its subtle presence on purpose."),
+    K("Soundscaping and advanced audio editing", "Strengthen the picture edit with extra audio: ambience from the b-roll, sound FX. At best, the audio is part of the concept and narrative, and picture and sound influence each other."),
+    HEAD("Graphics and generated visuals"),
+    K("Mood board, storyboard and visual layout canvas", "Gather references and sketch the look of a piece: mood boards, storyboards, layout reference canvases."),
+    K("Photo editing and compositing", "Retouch photos and combine several images into one."),
+    K("Illustration", "Create original illustrations (drawn, vector or digital)."),
+    K("2D motion graphics", "Animated titles, shapes, infographics and overlays in 2D."),
+    K("3D motion graphics", "Animated 3D objects, text and scenes."),
+    S.aiContent,
+    HEAD("Finishing"),
+    S.color, S.mix] },
   { group: "Company or unit-wide", items: [S.unit, S.system, S.gear, S.rnd, S.marketing, S.admin] },
   { group: "Other", items: [S.english, S.aiProd, SPECIFY("Other (please specify)")] },
 ];
@@ -165,8 +211,8 @@ export const QUESTIONS = [
   // ---- Skills and growth
   {
     id: "q11", section: "skills", type: "skillplan", options: SKILLS,
-    text: "Which skills do you have or want to develop, and at what level?",
-    hint: "Expand the sections. Tick the skills that apply to you: the ones you use now, and the new ones you want to develop in 2027. For each skill, set your level in 2026 and the level you aim for in 2027. Feel free to comment on your answers (optional).",
+    text: "What is your current level in your skills, and how would you see them in one year?",
+    hint: "Expand the sections and tick only the skills that apply to you: the ones you use now and the ones you want to develop. For each, set your current level (2026) and where you would like it to be in one year (2027). A skill is missing? Use “Add a skill” at the bottom of any section, especially in Field production and Post-production. Comments are optional.",
     follow: { id: "q11_example", type: "short", text: "Which skill did you develop the most this year? Give one example." },
   },
   {

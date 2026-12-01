@@ -1,5 +1,8 @@
 import { createClient } from "https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2/+esm";
 import { SUPABASE_URL, SUPABASE_KEY } from "./config.js";
+import { h } from "./dom.js";
+import { levelLabel, LEVEL_NAMES } from "./insights.js";
+import { reviewPanel, teamInsightsNode } from "./reports.js";
 import { SECTIONS, QUESTIONS, RULES, SKILL_LEVELS, CONFIDENT, WRAP_NOTE, ACCESS_NOTE } from "./questions.js";
 
 const sb = createClient(SUPABASE_URL, SUPABASE_KEY, {
@@ -11,26 +14,10 @@ let saveTimer = null;
 let retryTimer = null;
 
 // ---------- helpers
-function h(tag, props = {}, ...kids) {
-  const el = document.createElement(tag);
-  for (const [k, v] of Object.entries(props || {})) {
-    if (v === false || v == null) continue;
-    if (k === "class") el.className = v;
-    else if (k.startsWith("on")) el.addEventListener(k.slice(2), v);
-    else if (k === "checked" || k === "disabled" || k === "selected") el[k] = true;
-    else if (k === "value") el.value = v;
-    else el.setAttribute(k, v === true ? "" : v);
-  }
-  for (const kid of kids.flat(Infinity)) {
-    if (kid == null || kid === false) continue;
-    el.append(kid.nodeType ? kid : document.createTextNode(String(kid)));
-  }
-  return el;
-}
 const norm = (it) => (typeof it === "string" ? { label: it, key: it } : { ...it, key: it.key ?? it.label });
 const groups = (opts) =>
   opts[0] && opts[0].group !== undefined
-    ? opts.map((g) => ({ group: g.group, items: g.items.map(norm) }))
+    ? opts.map((g) => ({ group: g.group, intro: g.intro, items: g.items.map(norm) }))
     : [{ group: null, items: opts.map(norm) }];
 const allItems = (opts) => groups(opts).flatMap((g) => g.items);
 const findItem = (q, key) => allItems(q.options).find((i) => i.key === key);
@@ -229,7 +216,8 @@ function serialize(final = false) {
     const lv = v.map((k) => (k === q.none ? q.noneLevel : (findItem(q, k) || {}).level || 0));
     if (lv.length) d.ai_usage_level = Math.max(...lv);
     const sk = (out.q11 && out.q11.skills) || {};
-    const gap = Object.fromEntries(Object.entries(sk).map(([k, x]) => [k, Math.round((x.t - x.c) * 100) / 100]));
+    const sp = (out.q11 && out.q11.spec) || {};
+    const gap = Object.fromEntries(Object.entries(sk).map(([k, x]) => [k.startsWith("custom|") ? `${k.split("|")[1]}: ${sp[k] || "Another skill"}` : k, Math.round((x.t - x.c) * 100) / 100]));
     if (Object.keys(gap).length) d.skill_growth_2027 = gap;
     if (Object.keys(d).length) out._derived = d;
   }
@@ -254,6 +242,7 @@ document.addEventListener("visibilitychange", () => {
 
 // ---------- layout
 function render() {
+  if (state.view === "insights") return renderInsights();
   if (state.view !== "form") return renderTeam();
   if (state.submitted) return renderDone();
   const isReview = state.step >= SECTIONS.length;
@@ -509,21 +498,6 @@ function levelBarNode(q) {
 }
 
 // ---------- skills: current level (2026), target level (2027), and who could teach
-const LEVEL_NAMES = SKILL_LEVELS.map((l) => l.name);
-// Words for a position on the 0 to 5 scale, e.g. 1.7 gives "Almost confident".
-function levelLabel(v) {
-  const last = LEVEL_NAMES.length - 1;
-  const low = (i) => LEVEL_NAMES[i].toLowerCase();
-  const b = Math.min(Math.floor(v + 1e-9), last);
-  const f = v - b;
-  let out;
-  if (b >= last || f < 0.15) out = LEVEL_NAMES[b];
-  else if (f < 0.4) out = b === 0 ? "Very little experience" : `A little beyond ${low(b)}`;
-  else if (f < 0.6) out = `Between ${low(b)} and ${low(b + 1)}`;
-  else if (f < 0.85) out = `Almost ${low(b + 1)}`;
-  else out = LEVEL_NAMES[b + 1];
-  return out;
-}
 const SKILL_Q = () => QUESTIONS.find((x) => x.type === "skillplan");
 const planOf = () => (A(SKILL_Q().id) || {}).skills || {};
 const specOf = () => (A(SKILL_Q().id) || {}).spec || {};
@@ -531,6 +505,7 @@ const specOf = () => (A(SKILL_Q().id) || {}).spec || {};
 function skillName(key) {
   const it = findItem(SKILL_Q(), key);
   if (it && it.specify) return specOf()[key] || it.label;
+  if (key.startsWith("custom|")) return specOf()[key] || "Another skill";
   const m = /^(.*) \[(.+)\]$/.exec(key);
   return m ? `${m[1]} – ${m[2]}` : (it ? it.label : key);
 }
@@ -550,7 +525,7 @@ function savePlan(q, skills, spec) {
   rerender(q); rerender(t);
 }
 
-const wrapCallout = () => h("div", { class: "callout" }, h("strong", {}, WRAP_NOTE.title), h("p", {}, WRAP_NOTE.text));
+const wrapCallout = () => h("p", { class: "fine wrapnote" }, h("b", {}, WRAP_NOTE.title + ". "), WRAP_NOTE.text);
 
 // One slider from 0 to 5. It stays "unset" until the person touches it.
 function levelSlider(title, initial, onChange) {
@@ -592,8 +567,8 @@ function openSkillDialog(q, it) {
   let tgt = existing ? existing.t : null;
   const ok = h("button", { type: "button", class: "btn primary" }, "Validate");
   const check = () => { ok.disabled = !(cur != null && tgt != null && (!it.specify || name.trim())); };
-  const sCur = levelSlider("Your level in 2026", cur, (v) => { cur = v; check(); });
-  const sTgt = levelSlider("The level you aim for in 2027", tgt, (v) => { tgt = v; check(); });
+  const sCur = levelSlider("Your current level (2026)", cur, (v) => { cur = v; check(); });
+  const sTgt = levelSlider("Where you see this skill in one year (2027)", tgt, (v) => { tgt = v; check(); });
   const prev = document.activeElement;
   const close = () => { overlay.remove(); document.body.classList.remove("modal-open"); document.removeEventListener("keydown", onKey); if (prev && prev.focus) prev.focus(); };
   const onKey = (e) => { if (e.key === "Escape") close(); };
@@ -616,6 +591,7 @@ function openSkillDialog(q, it) {
     h("div", { class: "modal" },
       h("h2", {}, it.specify ? "Another skill" : skillName(it.key)),
       nameInput,
+      it.hint ? h("p", { class: "skillhint" }, it.hint) : null,
       it.wrap ? wrapCallout() : null,
       h("p", { class: "hint0" }, "Move each bar to the level that fits. You can stop between two levels."),
       sCur.node, sTgt.node,
@@ -644,7 +620,11 @@ function skillPlanNode(q) {
   const gs = groups(q.options);
   const gkey = (g) => `${q.id}|grp|${g.group}`;
   const setAll = (open) => { gs.forEach((g) => { state.open[gkey(g)] = open; }); rerender(q); };
-  const rows = (g) => g.items.map((it) => {
+  const customKeys = (g) => Object.keys(plan).filter((k) => k.startsWith(`custom|${g.group}|`));
+  const customItem = (g, key) => ({ label: "Another skill", key, specify: true });
+  const addBtn = (g) => h("button", { type: "button", class: "linkbtn addskill", onclick: () => openSkillDialog(q, customItem(g, `custom|${g.group}|${Date.now()}`)) }, `+ Add a skill in ${g.group.toLowerCase()}`);
+  const rows = (g) => [...g.items, ...customKeys(g).map((k) => customItem(g, k))].map((it) => {
+    if (it.heading) return h("h4", { class: "subhead" }, it.heading);
     const x = plan[it.key];
     const nkey = `${q.id}|note|${it.key}`;
     const noteOpen = x && (state.open[nkey] || x.note);
@@ -652,21 +632,21 @@ function skillPlanNode(q) {
       h("div", { class: "pline" },
         h("button", { type: "button", class: "pick", "aria-pressed": x ? "true" : "false", onclick: () => openSkillDialog(q, it) },
           h("span", { class: "box" }, x ? "✓" : ""),
-          h("span", { class: "sname" }, it.specify && x ? skillName(it.key) : it.label, it.wrap ? h("span", { class: "reqtag" }, "2027 requirement") : null)),
+          h("span", { class: "sname" }, it.specify && x ? skillName(it.key) : it.label, it.hint ? h("span", { class: "shint" }, it.hint) : null)),
         x ? h("span", { class: "recap" }, h("span", {}, "2026: ", h("b", {}, levelLabel(x.c).toLowerCase())), " · ", h("span", {}, "2027: ", h("b", {}, levelLabel(x.t).toLowerCase()))) : null,
         x && !noteOpen ? h("button", { type: "button", class: "linkbtn small", onclick: () => { state.open[nkey] = true; rerender(q); } }, "Add comment (optional)") : null),
-      noteOpen ? h("input", { class: "tx note-in", type: "text", placeholder: "Comment (optional)", "aria-label": `Comment on ${it.label}`, value: x.note || "", oninput: (e) => comment(it.key, e.target.value) }) : null);
+      noteOpen ? h("input", { class: "tx note-in", type: "text", placeholder: "Comment (optional): your specific needs, or paste part of the description", "aria-label": `Comment on ${it.label}`, value: x.note || "", oninput: (e) => comment(it.key, e.target.value) }) : null);
   });
   return h("div", { class: "opts" },
-    wrapCallout(),
     h("div", { class: "grpctl" },
       h("button", { type: "button", class: "linkbtn", onclick: () => setAll(true) }, "Expand all"), " · ",
       h("button", { type: "button", class: "linkbtn", onclick: () => setAll(false) }, "Collapse all")),
     gs.map((g) => {
-      const cnt = g.items.filter((it) => plan[it.key]).length;
+      const cnt = g.items.filter((it) => !it.heading && plan[it.key]).length + customKeys(g).length;
       const d = h("details", { class: "grp", open: state.open[gkey(g)] ?? false },
         h("summary", {}, h("span", { class: "gname" }, g.group), cnt ? h("span", { class: "gcount" }, `${cnt} selected`) : null),
-        h("div", { class: "items sl" }, rows(g)));
+        g.intro ? h("p", { class: "gintro" }, g.intro) : null,
+        h("div", { class: "items sl" }, rows(g), addBtn(g)));
       d.addEventListener("toggle", () => { state.open[gkey(g)] = d.open; });
       return d;
     }));
@@ -836,11 +816,20 @@ async function submit() {
   try { localStorage.removeItem(localKey()); } catch (e) { /* ignore */ }
   renderDone();
 }
+const answerRows = () => QUESTIONS.map((q) => {
+  const v = fmt(q);
+  const extra = [q.follow && A(q.follow.id) ? `${q.follow.text} ${A(q.follow.id)}` : null, q.groupComment && A(q.groupComment.id) ? A(q.groupComment.id) : null].filter(Boolean).join("\n");
+  return [(q.num ? q.num + ". " : "") + q.text, [v, extra].filter(Boolean).join("\n") || "No answer"];
+});
 function renderDone() {
   app.replaceChildren(
     h("header", { class: "top" }, h("div", { class: "top-in" }, brandBlock(), h("div", { class: "who" }, h("span", { class: "email" }, state.user.email), teamLink(), h("button", { class: "linkbtn", onclick: signOut }, "Sign out")))),
     h("main", { class: "wrap" },
-      h("section", { class: "card thanks" }, h("h1", {}, "Thank you"), h("p", { class: "lead" }, "Your review is submitted. We will use it to set goals for 2027 and to prepare our one-to-one conversation.")),
+      h("section", { class: "card thanks" }, h("h1", {}, "Thank you"), h("p", { class: "lead" }, "Your review is submitted. We will use it to set goals for 2027 and to prepare our one-to-one conversation."),
+        state.showReview ? null : h("div", { class: "actions noprint" },
+          h("button", { class: "btn primary", onclick: () => { state.showReview = true; renderDone(); } }, "Get my review"),
+          h("span", { class: "fine" }, "A summary of your answers and your 2027 learning targets, to print as PDF or download as Excel."))),
+      state.showReview ? reviewPanel({ name: state.answers.name || state.user.email, ans: state.answers, answerRows: answerRows(), who: "you" }) : null,
       reviewNode(true)));
 }
 
@@ -849,20 +838,44 @@ function renderDone() {
 const withAnswers = (answers, fn) => { const keep = state.answers; state.answers = answers || {}; try { return fn(); } finally { state.answers = keep; } };
 function teamLink() {
   if (state.role !== "admin" && state.role !== "manager") return null;
-  return h("button", { class: "linkbtn", onclick: () => { state.view = "team"; state.detail = null; render(); } }, "Team answers");
+  return [h("button", { class: "linkbtn", onclick: () => { state.view = "team"; state.detail = null; render(); } }, "Team answers"),
+    h("button", { class: "linkbtn", onclick: () => { state.view = "insights"; state.detail = null; render(); } }, "Team insights")];
+}
+async function loadTeam() {
+  const { data, error } = await sb.from("responses").select("user_id,email,status,answers,submitted_at,updated_at").order("updated_at", { ascending: false });
+  if (error) return { error };
+  state.team = (data || []).filter((r) => r.user_id !== state.user.id);
+  return { rows: state.team };
+}
+const nameOf = (r) => (r.answers && r.answers.name) || r.email;
+const scopeText = () => (state.role === "admin" ? "Everyone's answers except yours." : "The answers of the team members you can see, except yours.");
+async function renderInsights() {
+  const main = h("main", { class: "wrap" });
+  app.replaceChildren(
+    h("header", { class: "top" }, h("div", { class: "top-in" }, brandBlock(),
+      h("div", { class: "who" }, h("span", { class: "email" }, state.user.email), teamLink(), h("button", { class: "linkbtn", onclick: () => { state.view = "form"; render(); } }, state.submitted ? "My submitted review" : "My questionnaire"), h("button", { class: "linkbtn", onclick: signOut }, "Sign out")))),
+    main);
+  window.scrollTo({ top: 0 });
+  main.append(h("section", { class: "card" }, h("h1", {}, "Team insights"), h("p", { class: "muted" }, "Loading…")));
+  const { rows, error } = await loadTeam();
+  if (error) { main.replaceChildren(h("section", { class: "card" }, h("p", { class: "error" }, "Could not load the answers: " + error.message))); return; }
+  state.ui = state.ui || { open: {} };
+  const draw = () => { const y = window.scrollY; main.replaceChildren(teamInsightsNode(rows.map((r) => ({ name: nameOf(r), email: r.email, status: r.status, answers: r.answers || {} })), state.ui, scopeText(), draw)); window.scrollTo({ top: y }); };
+  draw();
 }
 async function renderTeam() {
   const back = h("button", { class: "linkbtn", onclick: () => { state.view = "form"; state.detail = null; render(); } }, state.submitted ? "My submitted review" : "My questionnaire");
   const main = h("main", { class: "wrap" });
   app.replaceChildren(
     h("header", { class: "top" }, h("div", { class: "top-in" }, brandBlock(),
-      h("div", { class: "who" }, h("span", { class: "email" }, state.user.email), back, h("button", { class: "linkbtn", onclick: signOut }, "Sign out")))),
+      h("div", { class: "who" }, h("span", { class: "email" }, state.user.email), teamLink(), back, h("button", { class: "linkbtn", onclick: signOut }, "Sign out")))),
     main);
   window.scrollTo({ top: 0 });
   if (state.detail) {
     const r = state.detail;
-    main.append(h("div", { class: "nav", style: "margin:0 0 .8rem" }, h("button", { class: "btn", onclick: () => { state.detail = null; render(); } }, "All answers")),
-      withAnswers(r.answers, () => reviewNode(true, `${(r.answers && r.answers.name) || r.email}`)));
+    const cohort = (state.team || []).filter((x) => x.user_id !== r.user_id).map((x) => ({ name: nameOf(x), answers: x.answers || {} }));
+    main.append(h("div", { class: "nav noprint", style: "margin:0 0 .8rem" }, h("button", { class: "btn", onclick: () => { state.detail = null; render(); } }, "All answers")),
+      ...withAnswers(r.answers, () => [reviewPanel({ name: nameOf(r), ans: r.answers || {}, cohort, answerRows: answerRows(), who: "them" }), reviewNode(true, nameOf(r))]));
     return;
   }
   const card = h("section", { class: "card" },
@@ -870,10 +883,9 @@ async function renderTeam() {
     h("p", { class: "lead" }, state.role === "admin" ? "You can read everyone's answers." : "You can read the answers of the team members. The answers of the administrators and of the other manager are not shown."),
     h("p", { class: "muted", id: "tl" }, "Loading…"));
   main.append(card);
-  const { data, error } = await sb.from("responses").select("user_id,email,status,answers,submitted_at,updated_at").order("updated_at", { ascending: false });
+  const { rows, error } = await loadTeam();
   const box = card.querySelector("#tl");
   if (error) { box.textContent = "Could not load the answers: " + error.message; box.className = "error"; return; }
-  const rows = (data || []).filter((r) => r.user_id !== state.user.id);
   if (!rows.length) { box.textContent = "Nobody else has started yet."; return; }
   const total = countedQs().length;
   const fmtDate = (d) => (d ? new Date(d).toLocaleDateString("en-GB", { day: "numeric", month: "short" }) : "");

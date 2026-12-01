@@ -431,3 +431,14 @@ a.btn { display: inline-block; text-decoration: none; }
 .tagbtn:hover { border-color: var(--accent); }
 .mention { color: var(--accent); font-weight: 700; }
 .btn.ghost { background: transparent; }
+
+/* review: aligned stars and skills table */
+.rgrid { display: grid; grid-template-columns: minmax(0, 1fr) 7.2rem; gap: .15rem 1rem; max-width: 560px; }
+.rg-l { padding: .1rem 0; } .rg-s { color: var(--accent); letter-spacing: .12em; white-space: nowrap; text-align: left; }
+.rg-c { grid-column: 1 / -1; color: var(--muted); font-size: .82rem; font-style: italic; margin: -.1rem 0 .25rem; }
+.rskills { border-collapse: collapse; width: 100%; max-width: 560px; font-size: .9rem; }
+.rskills th { text-align: left; font-size: .72rem; text-transform: uppercase; letter-spacing: .06em; color: var(--muted); padding: .2rem .6rem .3rem 0; border-bottom: 1px solid var(--line); }
+.rskills th:not(:first-child), .rskills td:not(:first-child) { text-align: right; width: 6rem; padding-right: .2rem; font-variant-numeric: tabular-nums; }
+.rskills td { padding: .2rem .6rem .2rem 0; border-bottom: 1px solid color-mix(in srgb, var(--line) 50%, transparent); }
+.rs-note td { color: var(--muted); font-style: italic; font-size: .8rem; text-align: left !important; }
+.rextra { white-space: pre-line; margin-top: .4rem; }

@@ -43,7 +43,7 @@ export function reviewPanel({ name, ans, cohort, answerRows, who = "you" }) {
   const targets = !sk.length ? null : h("div", {},
     h("h3", {}, mine ? "Your learning targets for 2027" : "Learning targets for 2027"),
     growth.length ? table(["Skill", "Level in 2026", "Level in 2027", "Progress", ...(cmp ? ["Colleagues (avg 2026 / 2027)", "Possible coaches"] : [])],
-      growth.map((s) => [h("b", {}, s.name), lv(s.c), lv(s.t), h("span", {}, bar(s.gap, 3), ` +${r1(s.gap)}`), ...(cmp ? [s.n ? `${s.avgC} / ${s.avgT} (${s.n})` : "no one else", s.coaches && s.coaches.length ? s.coaches.join(", ") : s.stronger && s.stronger.length ? `${s.stronger.join(", ")} (already at that level)` : ""] : [])])) : h("p", { class: "muted" }, "No skill with a planned progress of half a level or more."),
+      growth.map((s) => [h("b", {}, s.name), lv(s.c), lv(s.t), h("span", {}, bar(s.gap, 3), ` +${pp(s.gap)}`), ...(cmp ? [s.n ? `${s.avgC} / ${s.avgT} (${s.n})` : "no one else", s.coaches && s.coaches.length ? s.coaches.join(", ") : s.stronger && s.stronger.length ? `${s.stronger.join(", ")} (already at that level)` : ""] : [])])) : h("p", { class: "muted" }, "No skill with a planned progress of half a level or more."),
     steady.length ? h("details", { class: "grp" }, h("summary", {}, h("span", { class: "gname" }, "Skills you keep at the same level"), h("span", { class: "gcount" }, steady.length)),
       table(["Skill", "Level in 2026", "Level in 2027", ...(cmp ? ["Colleagues (avg 2026)", "Rank"] : [])], steady.map((s) => [s.name, lv(s.c), lv(s.t), ...(cmp ? [s.n ? `${s.avgC} (${s.n})` : "", s.rank ? `${s.rank} of ${s.of}` : ""] : [])]))) : null);
   const ratings = (cmp ? cmp.metrics : Object.values(rev.metrics).map((m) => ({ ...m, n: 0 }))).filter((m) => m.group !== "DDC workflow" || cmp);
@@ -65,6 +65,7 @@ export function reviewPanel({ name, ans, cohort, answerRows, who = "you" }) {
       h("button", { type: "button", class: "btn", onclick: () => downloadBlob(buildXlsx(personSheets(name, ans, cmp, answerRows, mine)), `ddc-review-2026-${slug(name)}.xlsx`) }, "Download Excel")));
 }
 const r1 = (x) => Math.round(x * 10) / 10;
+const pp = (x) => Math.round((Number(x) || 0) / 5 * 100) + "%";
 
 // ---------- team
 export function teamSheets(entries) {
@@ -94,7 +95,7 @@ function macro(st, scopeText) {
     st.wellbeing.length ? [h("h3", {}, "Well-being"), st.wellbeing.map((r) => barRow(r.label, r.avg, r.n))] : null,
     st.workflow.length ? [h("h3", {}, "DDC workflow, as rated by the team"), st.workflow.slice().sort((a, b) => a.avg - b.avg).map((r) => barRow(r.label, r.avg, r.n))] : null,
     h("h3", {}, "Skills by area"),
-    table(["Area", "Skills rated", "Ratings", "Average progress planned"], st.groups.map((g) => [g.group, g.skills, g.ratings, h("span", {}, bar(Math.max(0, g.avgGap), 3), ` +${g.avgGap}`)])),
+    table(["Area", "Skills rated", "Ratings", "Average progress planned"], st.groups.map((g) => [g.group, g.skills, g.ratings, h("span", {}, bar(Math.max(0, g.avgGap), 3), ` +${pp(g.avgGap)}`)])),
     h("h3", {}, "Where the team wants to grow, and who can coach"),
     topNeeds.length ? table(["Skill", "Rated by", "Want to grow", "Confident or above", "Can coach", "Avg 2026 to 2027"],
       topNeeds.map((s) => [h("b", {}, s.name), s.n, s.growing, s.confident, s.coaches, `${s.avgC} to ${s.avgT}`])) : h("p", { class: "muted" }, "No planned progress yet."),

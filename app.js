@@ -167,6 +167,7 @@ async function boot(session) {
     return showMessage("We could not load your answers", error.message, [h("button", { class: "btn", onclick: () => location.reload() }, "Reload")]);
   }
   state.answers = (row && row.answers) || {};
+  state.base = JSON.parse(JSON.stringify(state.answers)); // what the server held when this tab last synced
   state.step = (row && row.current_step) || 0;
   state.submitted = !!row && row.status === "submitted";
   state.submittedAt = row && row.submitted_at;
@@ -227,13 +228,35 @@ function serialize(final = false) {
   }
   return out;
 }
+// Before writing, fetch what the server holds. Anything another tab or device saved since this tab last synced
+// is kept, unless this tab changed that same answer. This way an older open tab can no longer wipe newer answers.
+async function mergeWithServer() {
+  const { data: srv, error } = await sb.from("responses").select("answers,status").eq("user_id", state.user.id).maybeSingle();
+  if (error) throw error;
+  if (srv && srv.status === "submitted") return "submitted";
+  const same = (a, b) => JSON.stringify(a ?? null) === JSON.stringify(b ?? null);
+  const server = (srv && srv.answers) || {}, base = state.base || {}, mine = serialize();
+  const merged = {};
+  for (const k of new Set([...Object.keys(server), ...Object.keys(mine), ...Object.keys(base)])) {
+    if (k === "_derived") continue;
+    const takeServer = same(mine[k], base[k]) && !same(server[k], base[k]); // this tab did not touch it, the server has a newer value
+    const v = takeServer ? server[k] : mine[k];
+    if (takeServer) { if (v === undefined) delete state.answers[k]; else state.answers[k] = JSON.parse(JSON.stringify(v)); state.pulled = true; }
+    if (v !== undefined) merged[k] = v;
+  }
+  return merged;
+}
 async function save() {
   if (state.submitted || !state.user) return;
   clearTimeout(retryTimer);
+  let merged;
+  try { merged = await mergeWithServer(); } catch (e) { setSaveState("offline"); retryTimer = setTimeout(save, 15000); return; }
+  if (merged === "submitted") { const el = document.getElementById("savestate"); if (el) { el.className = "savestate offline"; el.textContent = "Already submitted in another window. Please reload."; } return; }
   const { error } = await sb.from("responses").upsert(
-    { user_id: state.user.id, email: state.user.email, answers: serialize(), current_step: state.step, status: "draft" },
+    { user_id: state.user.id, email: state.user.email, answers: merged, current_step: state.step, status: "draft" },
     { onConflict: "user_id" }
   );
+  if (!error) state.base = JSON.parse(JSON.stringify(merged));
   if (error) {
     setSaveState("offline");
     retryTimer = setTimeout(save, 15000);
@@ -896,17 +919,44 @@ function fmt(q) {
     default: return String(a);
   }
 }
+// Tidier display of the two bulky answers in the review: ratings as aligned stars, skills as a table with percentages.
+const pct = (v) => `${Math.round((Number(v) || 0) / (SKILL_LEVELS.length - 1) * 100)}%`;
+function fmtNode(q) {
+  const a = A(q.id);
+  if (!a) return null;
+  if (q.type === "grid") {
+    const rows = Object.entries(a.rows || {}).filter(([, x]) => x.r || x.c);
+    if (!rows.length) return null;
+    return h("div", { class: "rgrid" }, rows.map(([k, x]) => [
+      h("span", { class: "rg-l" }, k + (x.spec ? ` (${x.spec})` : "")),
+      h("span", { class: "rg-s", title: x.r ? `${x.r} / 5` : "no rating", "aria-label": x.r ? `${x.r} out of 5` : "no rating" },
+        x.r ? "★".repeat(x.r) + "☆".repeat(5 - x.r) : "–"),
+      x.c ? h("span", { class: "rg-c" }, "“" + x.c + "”") : null,
+    ]));
+  }
+  if (q.type === "skillplan") {
+    const rows = Object.entries(a.skills || {});
+    if (!rows.length) return null;
+    return h("table", { class: "rskills" },
+      h("thead", {}, h("tr", {}, h("th", {}, "Skill"), h("th", {}, "2026 level"), h("th", {}, "2027 goal"))),
+      h("tbody", {}, rows.map(([k, x]) => [
+        h("tr", {}, h("td", {}, skillName(k)), h("td", { title: levelLabel(x.c) }, pct(x.c)), h("td", { title: levelLabel(x.t) }, pct(x.t))),
+        x.note ? h("tr", { class: "rs-note" }, h("td", { colspan: "3" }, "“" + x.note + "”")) : null,
+      ])));
+  }
+  return null;
+}
 function reviewNode(readonly, title) {
   const st = status();
   const sec = (s) => {
     const qs = QUESTIONS.filter((q) => q.section === s.id);
     return h("div", { class: "rsec" }, h("h3", {}, s.title),
       h("dl", {}, qs.map((q) => {
-        const v = fmt(q);
+        const v = fmt(q), node = fmtNode(q);
         const extra = [q.follow && A(q.follow.id) ? `${q.follow.text} ${A(q.follow.id)}` : null, q.groupComment && A(q.groupComment.id) ? A(q.groupComment.id) : null].filter(Boolean).join("\n");
         return [
           h("dt", {}, q.num ? `${q.num}. ` : "", q.text),
-          h("dd", { class: v || extra ? "" : "blank" }, [v, extra].filter(Boolean).join("\n") || "No answer"),
+          h("dd", { class: v || extra ? "" : "blank" }, node ? [node, extra ? h("div", { class: "rextra" }, extra) : null] : [v, extra].filter(Boolean).join("\n") || "No answer"),
         ];
       })));
   };
@@ -960,6 +1010,7 @@ async function submit() {
   const btn = document.getElementById("submitbtn");
   btn.disabled = true; btn.textContent = "Submitting…";
   clearTimeout(saveTimer);
+  try { const m = await mergeWithServer(); if (m === "submitted") { state.submitted = true; return renderDone(); } } catch (e) { /* offline: submit what this tab has */ }
   const { error } = await sb.from("responses").upsert(
     { user_id: state.user.id, email: state.user.email, answers: serialize(true), current_step: SECTIONS.length, status: "submitted" },
     { onConflict: "user_id" }

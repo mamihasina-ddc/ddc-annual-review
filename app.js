@@ -3,6 +3,7 @@ import { SUPABASE_URL, SUPABASE_KEY } from "./config.js";
 import { h } from "./dom.js";
 import { levelLabel, LEVEL_NAMES } from "./insights.js";
 import { reviewPanel, teamInsightsNode } from "./reports.js";
+import { myInterviewCard, interviewsPage } from "./interviews.js";
 import { SECTIONS, QUESTIONS, RULES, SKILL_LEVELS, CONFIDENT, WRAP_NOTE, ACCESS_NOTE } from "./questions.js";
 
 const sb = createClient(SUPABASE_URL, SUPABASE_KEY, {
@@ -158,6 +159,7 @@ async function boot(session) {
       [h("button", { class: "btn primary", onclick: signOut }, "Sign out and use another account")]);
   }
   try { const { data: role } = await sb.rpc("my_role"); state.role = role || "member"; } catch (e) { state.role = "member"; }
+  await loadInterviews();
   const { data: row, error } = await sb.from("responses").select("*").eq("user_id", session.user.id).maybeSingle();
   if (error) {
     return showMessage("We could not load your answers", error.message, [h("button", { class: "btn", onclick: () => location.reload() }, "Reload")]);
@@ -241,8 +243,45 @@ document.addEventListener("visibilitychange", () => {
 });
 
 // ---------- layout
+// ---------- interviews (schedule comes from the planning sheet)
+const meEmail = () => (state.user && state.user.email ? state.user.email.toLowerCase() : "");
+async function loadInterviews() {
+  try {
+    const { data, error } = await sb.from("interviews").select("*").order("start_at", { ascending: true, nullsFirst: false });
+    state.interviews = error ? (state.interviews || []) : data || [];
+  } catch (e) { state.interviews = state.interviews || []; }
+  return state.interviews;
+}
+const myInterviewsAsInterviewee = () => (state.interviews || []).filter((iv) => (iv.interviewee_emails || []).includes(meEmail()) && iv.start_at && iv.status !== "To schedule");
+const myInterviewsAsInterviewer = () => (state.interviews || []).filter((iv) => (state.role === "admin") || (iv.interviewer_emails || []).includes(meEmail()));
+async function replyToInterview(iv, reply, note) {
+  const { error } = await sb.rpc("interview_reply", { p_id: iv.id, p_reply: reply, p_note: note || null });
+  if (error) return error.message;
+  iv.reply = reply; iv.reply_note = note || null; iv.replied_at = new Date().toISOString();
+  return null;
+}
+function renderInterviews(noReload) {
+  app.replaceChildren(
+    h("header", { class: "top" }, h("div", { class: "top-in" }, brandBlock(),
+      h("div", { class: "who" }, h("span", { class: "email" }, state.user.email), teamLink(), h("button", { class: "linkbtn", onclick: () => { state.view = "form"; render(); } }, state.submitted ? "My submitted review" : "My questionnaire"), h("button", { class: "linkbtn", onclick: signOut }, "Sign out")))),
+    h("main", { class: "wrap" }, interviewsPage(myInterviewsAsInterviewer(), { all: state.role === "admin", mineEmail: meEmail() })));
+  window.scrollTo({ top: 0 });
+  if (noReload) return;
+  loadInterviews().then(() => { if (state.view === "interviews" && !document.activeElement?.closest?.("textarea")) { const y = window.scrollY; renderInterviews(true); window.scrollTo({ top: y }); } });
+}
+document.addEventListener("visibilitychange", async () => {
+  if (document.visibilityState !== "visible" || !state.user) return;
+  const before = JSON.stringify(state.interviews || []);
+  await loadInterviews();
+  if (before === JSON.stringify(state.interviews || [])) return;
+  if (document.activeElement && document.activeElement.tagName === "TEXTAREA") return;
+  if (state.view === "interviews") renderInterviews(true);
+  else if (state.view === "form" && state.submitted) renderDone();
+});
+
 function render() {
   if (state.view === "insights") return renderInsights();
+  if (state.view === "interviews") return renderInterviews();
   if (state.view !== "form") return renderTeam();
   if (state.submitted) return renderDone();
   const isReview = state.step >= SECTIONS.length;
@@ -829,6 +868,7 @@ function renderDone() {
         state.showReview ? null : h("div", { class: "actions noprint" },
           h("button", { class: "btn primary", onclick: () => { state.showReview = true; renderDone(); } }, "Get my review"),
           h("span", { class: "fine" }, "A summary of your answers and your 2027 learning targets, to print as PDF or download as Excel."))),
+      ...myInterviewsAsInterviewee().map((iv) => myInterviewCard(iv, replyToInterview)),
       state.showReview ? reviewPanel({ name: state.answers.name || state.user.email, ans: state.answers, answerRows: answerRows(), who: "you" }) : null,
       reviewNode(true)));
 }
@@ -837,8 +877,10 @@ function renderDone() {
 // ---------- team answers (administrators and managers)
 const withAnswers = (answers, fn) => { const keep = state.answers; state.answers = answers || {}; try { return fn(); } finally { state.answers = keep; } };
 function teamLink() {
-  if (state.role !== "admin" && state.role !== "manager") return null;
-  return [h("button", { class: "linkbtn", onclick: () => { state.view = "team"; state.detail = null; render(); } }, "Team answers"),
+  const iv = myInterviewsAsInterviewer().length || state.role === "admin"
+    ? h("button", { class: "linkbtn", onclick: () => { state.view = "interviews"; state.detail = null; render(); } }, state.role === "admin" ? "Interviews" : "My interviews") : null;
+  if (state.role !== "admin" && state.role !== "manager") return iv;
+  return [iv, h("button", { class: "linkbtn", onclick: () => { state.view = "team"; state.detail = null; render(); } }, "Team answers"),
     h("button", { class: "linkbtn", onclick: () => { state.view = "insights"; state.detail = null; render(); } }, "Team insights")];
 }
 async function loadTeam() {

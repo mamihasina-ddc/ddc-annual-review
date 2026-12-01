@@ -56,3 +56,16 @@ Answers are one row per person in `public.responses`: `status` (draft or submitt
 
 ## Reviews and exports
 After submitting, each person can open an automatic review of their answers (not AI: fixed rules in `insights.js`), print it as PDF and download it as Excel. `xlsx.js` writes the Excel files in the browser, no library needed. The sentence templates and thresholds are in `insights.js`; the screens are in `reports.js`.
+
+## Interview schedule (planning sheet connected to the form)
+
+Natalia plans the interviews in the Google Sheet "DDC Annual Review 2026 - Interview matrix" (tick the interviewers, then fill in Date, Start time in EST, Status and Video call link).
+The sheet stays private. A small Google Apps Script bound to the sheet (`scripts/sheet-sync.gs`) sends the schedule to Supabase on every edit and every 5 minutes, and brings the replies back.
+
+- **Status** controls what people see: `To schedule` is hidden, `Proposed` is shown to the interviewee to confirm or ask for another time, `Scheduled` and `Done` follow.
+- **Interviewees** see a "Your interview" card after they submit: time in their own time zone (plus Madagascar and EST), the video link, Confirm / "I need another time", and Add to calendar (.ics or Google Calendar). They can return at any time.
+- **Interviewers** see "My interviews" (administrators see all) with the time, link and the interviewee's answer. The answers also land in the sheet in the "Interviewee reply" and "Reply note" columns.
+- Changing a time in the sheet clears the previous answer, so the interviewee is asked again.
+- Times are read as New York time (EST/EDT), 45 minutes by default (`DEFAULT_MINUTES` in the script).
+
+Setup (once): paste `scripts/sheet-sync.gs` in Extensions > Apps Script, add the script property `SYNC_SECRET` (the same value as the `sheet_sync` row of `public.app_secrets`), run `setup()` and authorize. Never commit the secret.

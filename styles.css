@@ -406,3 +406,13 @@ a.btn { display: inline-block; text-decoration: none; }
 .notepanel textarea { width: 100%; box-sizing: border-box; }
 .note p { margin: .15rem 0 0; white-space: pre-wrap; }
 .notemeta { font-size: .78rem; color: var(--muted); display: flex; gap: .35rem; align-items: center; flex-wrap: wrap; }
+.notepanel { position: relative; }
+.notex { position: absolute; top: .25rem; right: .4rem; border: 0; background: transparent; color: var(--muted); font-size: 1.3rem; line-height: 1; cursor: pointer; padding: .1rem .4rem; border-radius: 6px; }
+.notex:hover { color: inherit; background: var(--panel); }
+.thread { padding-bottom: .5rem; border-bottom: 1px solid var(--line); display: grid; gap: .35rem; }
+.thread.done { opacity: .6; }
+.note.reply { margin-left: 1.1rem; padding-left: .7rem; border-left: 2px solid var(--line); }
+.noteacts { display: flex; gap: .8rem; font-size: .78rem; margin-top: .15rem; }
+.resolvedtag { font-size: .75rem; color: #4caf7d; font-weight: 700; }
+.noteedit { display: grid; gap: .35rem; } .noteedit .actions { display: flex; gap: .7rem; align-items: center; }
+.notex { z-index: 2; } .notepanel { padding-right: 2.2rem; }

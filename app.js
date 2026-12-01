@@ -378,36 +378,78 @@ async function loadNotes() {
   } catch (e) { /* table not created yet: no notes */ }
 }
 function notesNode(q) {
-  const list = () => (state.notes && state.notes[q.id]) || [];
+  const all = () => (state.notes && state.notes[q.id]) || [];
+  const tops = () => all().filter((c) => !c.parent_id);
+  const replies = (id) => all().filter((c) => c.parent_id === id);
   const wrap = h("div", { class: "qnotes" });
-  const open = () => !!(state.notesOpen && state.notesOpen[q.id]);
+  const isOpen = () => !!(state.notesOpen && state.notesOpen[q.id]);
+  const setOpen = (v) => { state.notesOpen = { ...(state.notesOpen || {}), [q.id]: v }; };
+  const when = (c) => new Date(c.created_at).toLocaleString("en-GB", { day: "numeric", month: "short", hour: "2-digit", minute: "2-digit" });
+  const myName = () => (state.answers && state.answers.name) || state.user.user_metadata?.full_name || "";
   const draw = () => {
-    const n = list().length;
-    const btn = h("button", { type: "button", class: "notebtn" + (n ? " has" : ""), "aria-expanded": open() ? "true" : "false",
-      title: "Notes for administrators and managers", onclick: () => { state.notesOpen = { ...(state.notesOpen || {}), [q.id]: !open() }; draw(); } },
-      "💬 ", n ? `${n} note${n > 1 ? "s" : ""}` : "Add note");
-    const parts = [btn];
-    if (open()) {
-      const ta = h("textarea", { rows: 3, maxlength: 2000, placeholder: "Your note on this question (only administrators and managers see it)", "aria-label": "Note" });
-      const msg = h("p", { class: "error", role: "alert" });
-      parts.push(h("div", { class: "notepanel" },
-        list().map((c) => h("div", { class: "note" },
-          h("div", { class: "notemeta" }, h("strong", {}, c.author_name || c.author_email), " · ", new Date(c.created_at).toLocaleString("en-GB", { day: "numeric", month: "short", hour: "2-digit", minute: "2-digit" }),
-            c.author_email === meEmail() ? h("button", { type: "button", class: "linkbtn", onclick: async () => {
-              const { error } = await sb.from("question_comments").delete().eq("id", c.id);
-              if (error) { msg.textContent = "Could not delete: " + error.message; return; }
-              state.notes[q.id] = list().filter((x) => x.id !== c.id); draw();
-            } }, "Delete") : null),
-          h("p", {}, c.body))),
-        ta, msg,
-        h("button", { type: "button", class: "btn small", onclick: async () => {
-          const body = ta.value.trim(); if (!body) return;
-          const { data, error } = await sb.from("question_comments").insert({ question_id: q.id, body, author_name: (state.answers && state.answers.name) || state.user.user_metadata?.full_name || "" }).select().single();
-          if (error) { msg.textContent = "Could not save the note: " + error.message; return; }
-          (state.notes[q.id] = state.notes[q.id] || []).push(data); draw();
-        } }, "Save note")));
-    }
-    wrap.replaceChildren(...parts);
+    const total = tops().length, unresolved = tops().filter((c) => !c.resolved_at).length;
+    const label = !total ? "Add note" : unresolved ? `${unresolved} open note${unresolved > 1 ? "s" : ""}` : `${total} resolved`;
+    const btn = h("button", { type: "button", class: "notebtn" + (unresolved ? " has" : ""), "aria-expanded": isOpen() ? "true" : "false",
+      title: "Notes for administrators and managers", onclick: () => { setOpen(!isOpen()); draw(); } }, "💬 ", label);
+    if (!isOpen()) { wrap.replaceChildren(btn); return; }
+    const msg = h("p", { class: "error", role: "alert" });
+    const fail = (e) => { msg.textContent = "Something went wrong: " + (e && e.message || e); };
+    const patch = async (c, fields) => {
+      const { data, error } = await sb.from("question_comments").update(fields).eq("id", c.id).select().single();
+      if (error) { fail(error); return; }
+      Object.assign(c, data); draw();
+    };
+    const del = async (c) => {
+      const { error } = await sb.from("question_comments").delete().eq("id", c.id);
+      if (error) { fail(error); return; }
+      state.notes[q.id] = all().filter((x) => x.id !== c.id && x.parent_id !== c.id); draw();
+    };
+    const add = async (body, parent) => {
+      const { data, error } = await sb.from("question_comments").insert({ question_id: q.id, body, parent_id: parent || null, author_name: myName() }).select().single();
+      if (error) { fail(error); return false; }
+      (state.notes[q.id] = state.notes[q.id] || []).push(data); draw(); return true;
+    };
+    const editor = (initial, okLabel, onOk, onCancel) => {
+      const ta = h("textarea", { rows: 3, maxlength: 2000, "aria-label": "Note" }); ta.value = initial || "";
+      setTimeout(() => ta.focus(), 0);
+      return h("div", { class: "noteedit" }, ta, h("div", { class: "actions" },
+        h("button", { type: "button", class: "btn small", onclick: () => { const v = ta.value.trim(); if (v) onOk(v); } }, okLabel),
+        h("button", { type: "button", class: "linkbtn", onclick: onCancel }, "Cancel")));
+    };
+    const noteNode = (c, isReply) => {
+      const mine = c.author_email === meEmail();
+      const body = h("div", { class: "notebody" });
+      const bar = h("div", { class: "notemeta" }, h("strong", {}, c.author_name || c.author_email), " · ", when(c), c.edited_at ? " · edited" : "");
+      const acts = h("div", { class: "noteacts" });
+      const showText = () => { body.replaceChildren(h("p", {}, c.body)); };
+      showText();
+      if (mine) {
+        acts.append(h("button", { type: "button", class: "linkbtn", onclick: () => {
+          body.replaceChildren(editor(c.body, "Save", (v) => patch(c, { body: v }), showText)); } }, "Edit"),
+          h("button", { type: "button", class: "linkbtn", onclick: () => del(c) }, "Delete"));
+      }
+      return h("div", { class: "note" + (isReply ? " reply" : "") }, bar, body, acts);
+    };
+    const thread = (c) => {
+      const rs = replies(c.id), done = !!c.resolved_at;
+      const box = h("div", { class: "thread" + (done ? " done" : "") });
+      const replySlot = h("div", {});
+      const head = noteNode(c, false);
+      const acts = head.querySelector(".noteacts");
+      acts.prepend(h("button", { type: "button", class: "linkbtn", onclick: () => patch(c, { resolved_at: done ? null : new Date().toISOString() }) }, done ? "Reopen" : "Resolve"));
+      if (!done) acts.prepend(h("button", { type: "button", class: "linkbtn", onclick: () => {
+        replySlot.replaceChildren(editor("", "Reply", async (v) => { await add(v, c.id); }, () => replySlot.replaceChildren())); } }, "Reply"));
+      box.append(head, ...rs.map((r) => noteNode(r, true)), replySlot);
+      if (done) box.prepend(h("div", { class: "resolvedtag" }, "✓ Resolved" + (c.resolved_by ? " by " + c.resolved_by : "")));
+      return box;
+    };
+    const newSlot = h("div", {});
+    const startNew = () => newSlot.replaceChildren(editor("", "Save note", async (v) => { await add(v, null); }, () => newSlot.replaceChildren(h("button", { type: "button", class: "btn small", onclick: startNew }, "New note"))));
+    newSlot.append(h("button", { type: "button", class: "btn small", onclick: startNew }, "New note"));
+    if (!total) startNew();
+    wrap.replaceChildren(btn, h("div", { class: "notepanel" },
+      h("button", { type: "button", class: "notex", "aria-label": "Close notes", title: "Close", onclick: () => { setOpen(false); draw(); } }, "×"),
+      ...tops().map(thread), newSlot, msg));
   };
   draw();
   return wrap;
